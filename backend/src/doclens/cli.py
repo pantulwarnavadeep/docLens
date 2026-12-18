@@ -29,6 +29,13 @@ from doclens.providers.local.tokens import bge_m3_counter
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = REPO_ROOT / "data"
 DEFAULT_APP = "fablecut"
+APP_TITLES = {
+    "fablecut": "FableCut, a browser video editor",
+    "claude-code": "Claude Code, Anthropic's coding assistant",
+}
+EVALS_DIR = REPO_ROOT / "evals"
+RECALL_FLOOR = 0.85
+"""Below this recall@6 the plan says stop and report before tuning answers."""
 
 
 def load_env_file(path: Path) -> None:
@@ -105,6 +112,25 @@ def main() -> int:
         "--agent-weight", type=float, help="score weight for agent docs (default 0.85)"
     )
 
+    answer_parser = commands.add_parser("answer", help="answer a question from the docs")
+    answer_parser.add_argument("question")
+    answer_parser.add_argument("--app", choices=sorted(APPS), default=DEFAULT_APP)
+    _model_args(answer_parser)
+
+    eval_parser = commands.add_parser("eval", help="grade retrieval and answers on a Q/A set")
+    eval_parser.add_argument("app", choices=sorted(APPS))
+    eval_parser.add_argument(
+        "--cases", type=Path, help="TOML case file (default evals/<app>/qa.toml)"
+    )
+    eval_parser.add_argument(
+        "--retrieval-only", action="store_true", help="grade retrieval only; no model calls"
+    )
+    eval_parser.add_argument(
+        "--only", action="append", default=[], help="run only this case id (repeat for several)"
+    )
+    eval_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
+    _model_args(eval_parser)
+
     args = parser.parse_args()
     # Docs contain characters such as "→" that a Windows code page cannot encode.
     for stream in (sys.stdout, sys.stderr):
@@ -127,6 +153,10 @@ def main() -> int:
             return _index(args.app, store, args.data_dir)
         if args.command == "ask":
             return _ask(args, args.data_dir)
+        if args.command == "answer":
+            return _answer(args, args.data_dir)
+        if args.command == "eval":
+            return _eval(args, args.data_dir)
         return _chunks(args.app, store, args.data_dir)
     except FetchError as error:
         print(f"error: {error}", file=sys.stderr)
@@ -303,6 +333,139 @@ def _index(app: str, store: PageStore, data_dir: Path) -> int:
     for name in ("added", "updated", "unchanged", "removed"):
         print(f"{name:<10} {len(getattr(report, name))}")
     print(f"chunks     {report.chunks_written} embedded")
+    return 0
+
+
+def _model_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--mode", choices=["cloud", "local", "hybrid"], help="default: config")
+    parser.add_argument("--top", type=int, default=6, help="excerpts given to the model")
+    parser.add_argument("--min-score", type=float, help="below this best score: not in docs")
+    parser.add_argument("--agent-weight", type=float, help="score weight for agent docs")
+
+
+def _retriever(app: str, data_dir: Path, agent_weight: float | None):
+    from doclens.core.retrieval.retriever import AUDIENCE_WEIGHTS, Retriever
+    from doclens.providers.local.bge import BgeReranker
+
+    weights = dict(AUDIENCE_WEIGHTS)
+    if agent_weight is not None:
+        weights["agent"] = agent_weight
+    return Retriever(_chunk_index(data_dir, app), BgeReranker(data_dir / "models"), weights)
+
+
+def _engine(args: argparse.Namespace, data_dir: Path, retriever):
+    from doclens.core.answer.engine import MIN_SCORE, AnswerEngine
+    from doclens.core.llm.ledger import UsageLedger
+    from doclens.providers.config import build_router, load_config
+
+    router, notes = build_router(
+        load_config(), "answer", UsageLedger(data_dir / "llm_usage.sqlite"), mode=args.mode
+    )
+    for note in notes:
+        print(f"model skipped: {note}", file=sys.stderr)
+    min_score = MIN_SCORE if args.min_score is None else args.min_score
+    engine = AnswerEngine(
+        retriever, router, APP_TITLES.get(args.app, args.app), top_k=args.top, min_score=min_score
+    )
+    return engine, [m.name for m in router.chain]
+
+
+def _answer(args: argparse.Namespace, data_dir: Path) -> int:
+    from doclens.core.llm.router import AllModelsFailed
+    from doclens.providers.config import ConfigError
+
+    try:
+        engine, _ = _engine(args, data_dir, _retriever(args.app, data_dir, args.agent_weight))
+    except ConfigError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    try:
+        answer = engine.answer(args.app, args.question)
+    except AllModelsFailed as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    if not answer.sources:
+        print(f"nothing indexed for {args.app}; run: doclens index {args.app}", file=sys.stderr)
+        return 1
+    print(answer.text or "(no answer)")
+    print()
+    for n in answer.citations:
+        chunk = answer.sources[n - 1].chunk
+        print(f"[{n}] {' > '.join(chunk.breadcrumb)}")
+        print(f"    {chunk.source_url}")
+    if answer.unsupported:
+        print(f"\nwarning: not found in the docs: {', '.join(answer.unsupported)}")
+    if answer.miscited:
+        print(f"\nwarning: found only in uncited excerpts: {', '.join(answer.miscited)}")
+    detail = f"{answer.status}; {answer.reason}" if answer.reason else answer.status
+    print(f"\n({detail}; model {answer.model or 'none'}; tries {answer.tries})", file=sys.stderr)
+    return 0 if answer.status != "failed" else 1
+
+
+def _eval(args: argparse.Namespace, data_dir: Path) -> int:
+    from datetime import datetime
+
+    from doclens.core.evals import qa
+    from doclens.core.llm.router import AllModelsFailed
+    from doclens.providers.config import ConfigError
+
+    cases_file = args.cases or EVALS_DIR / args.app / "qa.toml"
+    app, cases = qa.load_cases(cases_file)
+    if app != args.app:
+        print(f"error: {cases_file} is for {app}, not {args.app}", file=sys.stderr)
+        return 1
+    if args.only:
+        cases = [c for c in cases if c.id in args.only]
+    retriever = _retriever(args.app, data_dir, args.agent_weight)
+
+    def retrieve(question: str):
+        return retriever.retrieve(args.app, question, 30, args.top)
+
+    answer = None
+    chain: list[str] = []
+    if not args.retrieval_only:
+        try:
+            engine, chain = _engine(args, data_dir, retriever)
+        except ConfigError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
+        answer = engine.answer_from
+
+    def progress(n: int, result) -> None:
+        rank = "n/a" if not result.answerable else (result.gold_rank or "miss")
+        status = f" {result.status}" if result.status else ""
+        print(f"[{n}/{len(cases)}] {result.id}: gold rank {rank}{status}", file=sys.stderr)
+
+    try:
+        results = qa.run(cases, retrieve, answer, progress)
+    except AllModelsFailed as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    summary = qa.summarise(results, args.top)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    kind = "retrieval" if args.retrieval_only else "answers"
+    meta = {
+        "date": datetime.now().isoformat(timespec="minutes"),
+        "cases file": str(cases_file.relative_to(REPO_ROOT))
+        if cases_file.is_relative_to(REPO_ROOT)
+        else str(cases_file),
+        "graded": kind,
+        "models": ", ".join(chain) or "none",
+        "agent weight": str(args.agent_weight if args.agent_weight is not None else 0.85),
+    }
+    report = qa.render(args.app, summary, results, meta)
+    args.report_dir.mkdir(parents=True, exist_ok=True)
+    report_path = args.report_dir / f"{args.app}-{stamp}-{kind}.md"
+    report_path.write_text(report, encoding="utf-8")
+    qa.write_json(data_dir / "evals" / f"{args.app}-{stamp}-{kind}.json", summary, results, meta)
+    print(report)
+    print(f"report: {report_path}", file=sys.stderr)
+    if summary.recall_at_k < RECALL_FLOOR:
+        print(
+            f"STOP: recall@{args.top} is {summary.recall_at_k:.1%}, below {RECALL_FLOOR:.0%}",
+            file=sys.stderr,
+        )
+        return 2
     return 0
 
 

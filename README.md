@@ -31,6 +31,7 @@ uv run doclens chunks claude-code     # chunk the stored pages and report sizes
 
 Then index them and search. The `ml` extra adds PyTorch and the local models
 (several GB). It uses an NVIDIA GPU when one is available, otherwise the CPU.
+Run these commands from `backend/` (from the repository root, first run `cd backend`):
 
 ```sh
 uv sync --extra ml
@@ -64,6 +65,23 @@ uv run doclens registry fablecut --verify
 ```
 
 It writes `data/registry/fablecut-<version>.json` and a Markdown report beside it.
+
+## Answers
+
+`answer` turns the top 6 excerpts into a short answer with numbered citations.
+Put `GROQ_API_KEY` (and optionally `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`,
+`OLLAMA_MODEL`) in `.env`; see `.env.example`.
+
+```sh
+uv run doclens answer "how do I export a video?"
+uv run doclens answer "how do I lock a track?" --mode local   # Ollama only
+uv run doclens eval fablecut --retrieval-only                  # recall@6, no model calls
+uv run doclens eval fablecut                                   # answers too
+```
+
+Models are tried in the order set in `backend/src/doclens/providers/models.toml`
+(Groq first). Paid models are never used unless `allow_paid = true` is set there.
+Only the question and doc excerpts are sent to a cloud model.
 
 Crawling, ingesting and indexing again only process pages whose content changed. Crawled docs stay in
 `data/` for your own use. Do not redistribute them.

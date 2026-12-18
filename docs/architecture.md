@@ -57,6 +57,25 @@ audience weight, so user docs win over the agent manual when both fit equally.
 The embedder and reranker sit behind the `Embedder` and `Reranker` interfaces in
 `doclens.core.interfaces`, so cloud models can replace them.
 
+## Answers
+
+`AnswerEngine` (`core/answer`) retrieves the top 6 excerpts and, unless the best
+reranker score is under the "not in the docs" threshold, asks a chat model for
+JSON: whether the docs answer the question, the answer with `[n]` citations, and
+the excerpt numbers used. The reply is checked in code: shape, citations that
+exist, and every bold UI term present in a cited excerpt. Problems go back to
+the model once; a second failure is reported, not hidden.
+
+Chat models implement `ChatModel` (`core/interfaces/chat.py`). The `Router`
+(`core/llm`) walks an ordered chain from `providers/models.toml`: it skips paid
+models unless allowed, paces each model under its per-minute limits, waits out
+short rate limits, counts daily use in SQLite and falls back on errors.
+Providers (`providers/cloud`, `providers/local/ollama.py`) only map HTTP to the
+core errors and never log keys.
+
+`core/evals/qa.py` grades a TOML case file: recall@k, citation accuracy, fact
+accuracy and hallucination rate, all in code.
+
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
 
 ## Code layout
@@ -65,7 +84,7 @@ The backend is split so that no product or model is built into the core:
 
 | Package | Holds | May import |
 |---|---|---|
-| `doclens.core` | Schemas, interfaces, chunking, hashing, page store, hybrid retrieval | Only `doclens.core` |
-| `doclens.providers` | Model implementations behind core interfaces (`local/`: bge-m3, bge-reranker-v2-m3) | `doclens.core` |
+| `doclens.core` | Schemas, interfaces, chunking, hashing, page store, hybrid retrieval, answers, routing, evals | Only `doclens.core` |
+| `doclens.providers` | Model implementations behind core interfaces (`local/`: bge-m3, bge-reranker-v2-m3, Ollama; `cloud/`: Groq and OpenRouter) and `models.toml` | `doclens.core` |
 | `doclens.apps` | One adapter per product (`claude_code/`: web docs crawl) and the `APPS` registry | `doclens.core` |
 | `doclens.cli` | Wires an app, providers and the core together | Everything |

@@ -1,0 +1,435 @@
+# FableCut Q/A eval set, written from the v1.24.0 user docs (README Features,
+# Quick start, the keyboard shortcuts dialog, the Studio guide).
+#
+# gold:  breadcrumb prefixes of chunks that answer the question; any one counts.
+# facts: what a right answer must mention; "|" separates accepted forms. Forms of
+#        up to three characters (keys) must appear as a bold or <kbd> term.
+# answerable = false: the docs do not cover it; the right answer says so.
+
+app = "fablecut"
+
+# --- Editing ---------------------------------------------------------------
+
+[[case]]
+id = "split-at-playhead"
+question = "How do I split a clip at the playhead?"
+gold = ["Keyboard shortcuts > Editing", "FableCut README > Features > Editing"]
+facts = ["S"]
+
+[[case]]
+id = "ripple-delete"
+question = "How do I delete a clip and close the gap it leaves?"
+gold = ["Keyboard shortcuts > Editing", "FableCut README > Features > Editing"]
+facts = ["Shift+Delete|Ripple delete"]
+
+[[case]]
+id = "undo"
+question = "How do I undo my last edit?"
+gold = ["Keyboard shortcuts > Editing", "FableCut README > Why it's interesting"]
+facts = ["Ctrl+Z"]
+
+[[case]]
+id = "trim-to-playhead"
+question = "How do I trim the start of a selected clip to the playhead?"
+gold = ["Keyboard shortcuts > Editing"]
+facts = ["["]
+
+[[case]]
+id = "add-transition"
+question = "How do I add a transition to a clip?"
+gold = ["Keyboard shortcuts > Editing", "FableCut README > Features > Editing"]
+facts = ["Alt+T"]
+
+[[case]]
+id = "disable-clip"
+question = "How do I hide a clip from the preview and the export without deleting it?"
+gold = ["Keyboard shortcuts > Editing", "FableCut README > Features > Editing"]
+facts = ["Shift+E|Disable"]
+
+[[case]]
+id = "unlink-audio"
+question = "How do I unlink a video clip from its audio?"
+gold = ["Keyboard shortcuts > Editing", "FableCut README > Features > Editing"]
+facts = ["Ctrl+L"]
+
+[[case]]
+id = "find-gaps"
+question = "How do I find gaps in my timeline?"
+gold = ["Keyboard shortcuts > Editing", "FableCut README > Features > Editing"]
+facts = ["G"]
+
+[[case]]
+id = "close-gap"
+question = "How do I close the gap at the playhead?"
+gold = ["Keyboard shortcuts > Editing", "FableCut README > Features > Editing"]
+facts = ["Shift+G"]
+
+[[case]]
+id = "ripple-tool"
+question = "How do I switch to the Ripple edit tool?"
+gold = ["Keyboard shortcuts > Editing", "FableCut README > Features > Editing"]
+facts = ["B"]
+
+[[case]]
+id = "slip-clip"
+question = "How do I change which part of the source a clip shows without moving the clip?"
+gold = ["Keyboard shortcuts > Editing", "FableCut README > Features > Editing"]
+facts = ["Slip"]
+
+[[case]]
+id = "lift-vs-extract"
+question = "What is the difference between Lift and Extract?"
+gold = ["Keyboard shortcuts > IN / OUT and markers", "FableCut README > Features > Editing"]
+facts = ["gap"]
+
+# --- Tracks ----------------------------------------------------------------
+
+[[case]]
+id = "lock-track"
+question = "How do I lock a track so nothing on it can be edited?"
+gold = ["Keyboard shortcuts > Timeline view and tracks", "FableCut README > Features > Editing"]
+facts = ["padlock"]
+
+[[case]]
+id = "solo-track"
+question = "How do I solo one track?"
+gold = ["Keyboard shortcuts > Timeline view and tracks", "FableCut README > Features > Editing"]
+facts = ["solo"]
+
+[[case]]
+id = "add-video-track"
+question = "How do I add another video track?"
+gold = ["FableCut README > Features > Editing"]
+facts = ["+V"]
+
+[[case]]
+id = "remove-track"
+question = "How do I remove an empty track?"
+gold = ["Keyboard shortcuts > Timeline view and tracks", "FableCut README > Features > Editing"]
+facts = ["right-click"]
+
+[[case]]
+id = "target-tracks"
+question = "How do I choose which tracks an edit applies to?"
+gold = ["Keyboard shortcuts > Timeline view and tracks", "FableCut README > Features > Editing"]
+facts = ["track name|track's name"]
+
+# --- Playback and navigation -----------------------------------------------
+
+[[case]]
+id = "play-reverse"
+question = "How do I play the timeline backwards?"
+gold = ["Keyboard shortcuts > Playback", "FableCut README > Features > Editing"]
+facts = ["J"]
+
+[[case]]
+id = "step-frame"
+question = "How do I step forward one frame at a time?"
+gold = ["Keyboard shortcuts > Playback"]
+facts = ["right"]
+
+[[case]]
+id = "type-timecode"
+question = "How do I jump to an exact timecode?"
+gold = ["Keyboard shortcuts > Playback", "FableCut README > Features > Editing"]
+facts = ["timecode"]
+
+[[case]]
+id = "next-cut"
+question = "How do I move the playhead to the next cut?"
+gold = ["Keyboard shortcuts > Playback", "FableCut README > Features > Editing"]
+facts = ["down"]
+
+[[case]]
+id = "snapping"
+question = "How do I turn snapping off?"
+gold = ["Keyboard shortcuts > Timeline view and tracks", "FableCut README > Features > Editing"]
+facts = ["N"]
+
+[[case]]
+id = "search-commands"
+question = "How do I search for an action or setting?"
+gold = ["Keyboard shortcuts > Playback", "FableCut README > Features > Editing"]
+facts = ["Ctrl+K"]
+
+# --- Selection, IN/OUT and markers -----------------------------------------
+
+[[case]]
+id = "select-all"
+question = "How do I select all clips on the timeline?"
+gold = ["Keyboard shortcuts > Selection", "FableCut README > Features > Editing"]
+facts = ["Ctrl+A"]
+
+[[case]]
+id = "add-to-selection"
+question = "How do I add one more clip to the current selection?"
+gold = ["Keyboard shortcuts > Selection"]
+facts = ["ctrl"]
+
+[[case]]
+id = "set-in-out"
+question = "How do I set IN and OUT points on the timeline?"
+gold = ["Keyboard shortcuts > IN / OUT and markers", "FableCut README > Features > Editing"]
+facts = ["I", "O"]
+
+[[case]]
+id = "add-marker"
+question = "How do I add a marker at the playhead?"
+gold = ["Keyboard shortcuts > IN / OUT and markers", "FableCut README > Features > Editing"]
+facts = ["M"]
+
+[[case]]
+id = "next-marker"
+question = "How do I jump to the next marker?"
+gold = ["Keyboard shortcuts > IN / OUT and markers", "FableCut README > Features > Editing"]
+facts = ["Shift+M"]
+
+# --- Keyframes -------------------------------------------------------------
+
+[[case]]
+id = "next-keyframe"
+question = "How do I go to the next keyframe?"
+gold = ["Keyboard shortcuts > Keyframes, presets and Inspector", "FableCut README > Features > Motion"]
+facts = ["Ctrl+Right"]
+
+[[case]]
+id = "reset-property"
+question = "How do I reset a property and clear all its keyframes?"
+gold = ["Keyboard shortcuts > Keyframes, presets and Inspector", "FableCut README > Features > Editing"]
+facts = ["ctrl"]
+
+[[case]]
+id = "add-keyframe"
+question = "How do I add a keyframe at the playhead?"
+gold = ["FableCut README > Features > Motion"]
+facts = ["◆|diamond"]
+
+# --- Audio -----------------------------------------------------------------
+
+[[case]]
+id = "crossfade"
+question = "How do I crossfade two audio clips?"
+gold = ["Keyboard shortcuts > Audio", "FableCut README > Features > Editing", "FableCut manual > project.json schema > Audio mix"]
+facts = ["Shift+D"]
+
+[[case]]
+id = "normalize-loudness"
+question = "How do I normalize a clip's loudness?"
+gold = ["FableCut README > Features > Editing", "FableCut manual > project.json schema > Audio mix"]
+facts = ["Normalize"]
+
+[[case]]
+id = "auto-duck"
+question = "How do I make the music dip automatically when someone speaks?"
+gold = ["FableCut README > Features > Editing", "FableCut manual > project.json schema > Audio mix"]
+facts = ["duck"]
+
+[[case]]
+id = "remove-silences"
+question = "How do I remove the silent pauses from a take?"
+gold = ["FableCut README > Features > Editing"]
+facts = ["silence"]
+
+[[case]]
+id = "audio-hold"
+question = "What does Audio Hold do?"
+gold = ["FableCut README > Features > Editing"]
+facts = ["one frame"]
+
+# --- Transcript and captions -----------------------------------------------
+
+[[case]]
+id = "cut-transcript-words"
+question = "How do I cut words using the transcript?"
+gold = ["Keyboard shortcuts > Transcript", "FableCut README > Features > Editing", "FableCut manual > project.json schema > Transcripts and text-based editing"]
+facts = ["Transcript", "Delete"]
+
+[[case]]
+id = "add-captions"
+question = "How do I add captions to my video?"
+gold = ["Keyboard shortcuts > Transcript", "FableCut README > Features > Editing", "FableCut manual > project.json schema > Captions"]
+facts = ["Add captions|caption"]
+
+# --- Media and bin ---------------------------------------------------------
+
+[[case]]
+id = "import-url"
+question = "How do I import a video from a URL?"
+gold = ["FableCut README > Features > Editing", "FableCut README > Quick start", "FableCut manual > project.json schema > Media management"]
+facts = ["+ URL"]
+
+[[case]]
+id = "relink-offline"
+question = "How do I fix media that shows as offline?"
+gold = ["FableCut README > Features > Editing", "Keyboard shortcuts > Bin, compositions and templates", "FableCut manual > project.json schema > Media management"]
+facts = ["Relink"]
+
+[[case]]
+id = "create-proxy"
+question = "How do I make proxies for my 4K footage?"
+gold = ["FableCut README > Features > Editing", "Keyboard shortcuts > Bin, compositions and templates", "FableCut manual > project.json schema > Media management"]
+facts = ["proxy"]
+
+[[case]]
+id = "bin-folder"
+question = "How do I create a folder in the Project bin?"
+gold = ["FableCut README > Features > Editing", "Keyboard shortcuts > Bin, compositions and templates"]
+facts = ["New folder"]
+
+# --- Projects, sequences and versions --------------------------------------
+
+[[case]]
+id = "save-version"
+question = "How do I save a version of my project?"
+gold = ["Keyboard shortcuts > Projects", "FableCut README > Features > Editing", "FableCut manual > project.json schema > Versions"]
+facts = ["Ctrl+S"]
+
+[[case]]
+id = "restore-version"
+question = "How do I go back to an earlier version of my project?"
+gold = ["Keyboard shortcuts > Projects", "FableCut README > Features > Editing", "FableCut README > Why it's interesting", "FableCut manual > project.json schema > Versions"]
+facts = ["Versions"]
+
+[[case]]
+id = "projects-dashboard"
+question = "How do I open the Projects dashboard?"
+gold = ["Keyboard shortcuts > Projects"]
+facts = ["Ctrl+O"]
+
+[[case]]
+id = "new-sequence"
+question = "How do I create a new sequence?"
+gold = ["Keyboard shortcuts > Projects", "FableCut README > Features > Editing", "FableCut manual > project.json schema > Sequences"]
+facts = ["New sequence"]
+
+# --- Look ------------------------------------------------------------------
+
+[[case]]
+id = "color-workspace"
+question = "How do I open the Color workspace?"
+gold = ["FableCut README > Features > Look", "FableCut manual > project.json schema > Color"]
+facts = ["Color"]
+
+[[case]]
+id = "white-balance"
+question = "How do I white balance a shot?"
+gold = ["FableCut README > Features > Look", "Keyboard shortcuts > Color workspace", "FableCut manual > project.json schema > Color"]
+facts = ["pick"]
+
+[[case]]
+id = "close-mask-pen"
+question = "How do I close a mask shape I am drawing with the pen?"
+gold = ["Keyboard shortcuts > Masks", "FableCut manual > project.json schema > Masks"]
+facts = ["first point|Enter"]
+
+[[case]]
+id = "track-point"
+question = "How do I track a moving point in a video clip?"
+gold = ["Keyboard shortcuts > Tracking", "FableCut README > Features > Look", "FableCut manual > project.json schema > Tracking"]
+facts = ["Track point|track"]
+
+# --- Export ----------------------------------------------------------------
+
+[[case]]
+id = "export-range"
+question = "How do I export only part of the timeline?"
+gold = ["FableCut README > Features > Export", "FableCut README > Features > Editing", "Keyboard shortcuts > IN / OUT and markers", "FableCut manual > Export"]
+facts = ["Range"]
+
+[[case]]
+id = "export-file-name"
+question = "How do I choose the file name of my export?"
+gold = ["FableCut README > Features > Export", "FableCut manual > Export"]
+facts = ["Save as"]
+
+[[case]]
+id = "export-tiktok"
+question = "How do I export a video for TikTok?"
+gold = ["FableCut README > Features > Export", "FableCut manual > Export"]
+facts = ["preset"]
+
+[[case]]
+id = "batch-export"
+question = "How do I export several files with different settings at once?"
+gold = ["FableCut README > Features > Export", "FableCut manual > Export"]
+facts = ["batch"]
+
+# --- Setup and Studio ------------------------------------------------------
+
+[[case]]
+id = "requirements"
+question = "What do I need installed to run FableCut on my computer?"
+gold = ["FableCut README > Quick start", "FableCut Studio > Studio or the local install"]
+facts = ["Node 22"]
+
+[[case]]
+id = "lan-access"
+question = "How do I open FableCut from another device on my network?"
+gold = ["FableCut README > Quick start"]
+facts = ["HOST=0.0.0.0"]
+
+[[case]]
+id = "data-dir"
+question = "How do I keep my projects and media outside the FableCut folder?"
+gold = ["FableCut README > Quick start", "FableCut Studio > The project folder"]
+facts = ["FABLECUT_DATA_DIR"]
+
+[[case]]
+id = "studio-claude-code"
+question = "How do I connect Claude Code to FableCut Studio?"
+gold = ["FableCut Studio > Connect an agent"]
+facts = ["claude mcp add"]
+
+[[case]]
+id = "studio-firefox"
+question = "Can I use FableCut Studio in Firefox?"
+gold = ["FableCut Studio > Firefox and Safari", "FableCut Studio > Open Studio", "FableCut Studio > Studio or the local install"]
+facts = ["storage"]
+
+[[case]]
+id = "send-to-device"
+question = "How do I move a Studio project to another device?"
+gold = ["FableCut Studio > Send a project to another device", "FableCut Studio > Firefox and Safari"]
+facts = ["Download", "zip"]
+
+# --- Not in the docs -------------------------------------------------------
+
+[[case]]
+id = "no-3d-camera"
+question = "How do I add a 3D camera to my scene?"
+answerable = false
+
+[[case]]
+id = "no-dvd"
+question = "How do I burn my project to a DVD?"
+answerable = false
+
+[[case]]
+id = "no-stabilize"
+question = "How do I stabilize shaky footage?"
+answerable = false
+
+[[case]]
+id = "no-multicam"
+question = "How do I edit a multicam shoot and switch between camera angles?"
+answerable = false
+
+[[case]]
+id = "no-vst"
+question = "How do I load a VST plugin on an audio track?"
+answerable = false
+
+[[case]]
+id = "no-password"
+question = "How do I reset my FableCut account password?"
+answerable = false
+
+[[case]]
+id = "no-light-theme"
+question = "How do I switch the editor to a light theme?"
+answerable = false
+
+[[case]]
+id = "no-voiceover"
+question = "How do I record a voiceover with my microphone?"
+answerable = false

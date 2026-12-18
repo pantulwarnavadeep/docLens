@@ -1,0 +1,73 @@
+# Chat models, their limits and the order they are tried in.
+# Copy this file somewhere else and point DOCLENS_MODELS at it to change it
+# without editing the package. Keys stay in the git-ignored .env.
+
+# cloud: cloud models only. local: local models only. hybrid: both, in chain order.
+mode = "hybrid"
+# Never use a model that can cost money unless this is true.
+allow_paid = false
+# Longest wait for a rate limit to clear before moving to the next model, in seconds.
+max_wait_seconds = 60
+# Tries per model for rate limits and server errors.
+max_retries = 3
+
+[providers.groq]
+kind = "openai"
+base_url = "https://api.groq.com/openai/v1"
+key_env = "GROQ_API_KEY"
+
+[providers.openrouter]
+kind = "openai"
+base_url = "https://openrouter.ai/api/v1"
+key_env = "OPENROUTER_API_KEY"
+# A model without this suffix is billed, so it counts as paid whatever its entry says.
+free_suffix = ":free"
+# Only providers that do not keep prompts for training.
+options = { provider = { data_collection = "deny" } }
+
+[providers.ollama]
+kind = "ollama"
+base_url = "http://127.0.0.1:11434"
+
+# Limits are the free plan's, read from Groq's rate-limit headers on 2026-12-18
+# (100 requests a day, 8,000 tokens a minute) and its docs (10 a minute).
+# On Groq's paid Developer plan, set paid = true and raise the limits.
+[models.groq-gpt-oss-120b]
+provider = "groq"
+model = "openai/gpt-oss-120b"
+strict_schema = true
+context_tokens = 131072
+paid = false
+limits = { rpm = 10, rpd = 100, tpm = 8000 }
+options = { reasoning_effort = "medium", include_reasoning = false }
+
+[models.groq-gpt-oss-20b]
+provider = "groq"
+model = "openai/gpt-oss-20b"
+strict_schema = true
+context_tokens = 131072
+paid = false
+limits = { rpm = 10, rpd = 100, tpm = 8000 }
+options = { reasoning_effort = "medium", include_reasoning = false }
+
+# OpenRouter free models: 20 a minute, 50 a day (1,000 after buying $10 of credit).
+# The model comes from OPENROUTER_MODEL. Its endpoint takes no response_format,
+# so the schema is asked for in the prompt and checked in code.
+[models.openrouter-free]
+provider = "openrouter"
+model_env = "OPENROUTER_MODEL"
+model = "nvidia/nemotron-3-ultra-550b-a55b:free"
+strict_schema = false
+context_tokens = 131072
+paid = false
+limits = { rpm = 20, rpd = 50 }
+
+# Runs only when OLLAMA_MODEL names a pulled model.
+[models.ollama-local]
+provider = "ollama"
+model_env = "OLLAMA_MODEL"
+context_tokens = 16384
+paid = false
+
+[chains]
+answer = ["groq-gpt-oss-120b", "groq-gpt-oss-20b", "openrouter-free", "ollama-local"]
