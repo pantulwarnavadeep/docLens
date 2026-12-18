@@ -9,8 +9,8 @@ from urllib.parse import urldefrag, urljoin
 import lxml.etree
 import lxml.html
 
-from doclens.apps import AppConfig
-from doclens.ingest.fetch import FetchError, PoliteClient
+from doclens.apps.claude_code.config import AppConfig
+from doclens.apps.claude_code.fetch import FetchError, PoliteClient
 
 log = logging.getLogger(__name__)
 

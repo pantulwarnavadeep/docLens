@@ -21,3 +21,9 @@ node_modules/
 
 # Rust
 target/
+
+# Third-party repos and archives live outside this project (A:\external).
+# Never commit them, even if a copy lands here by mistake.
+/FableCut-main/
+/external/
+*.zip

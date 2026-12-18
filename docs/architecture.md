@@ -35,6 +35,17 @@ type and fuses them by reciprocal rank. bge-reranker-v2-m3 then scores each of
 the 30 against the question and keeps the best 6.
 
 The embedder and reranker sit behind the `Embedder` and `Reranker` interfaces in
-`doclens.interfaces`, so cloud models can replace them.
+`doclens.core.interfaces`, so cloud models can replace them.
 
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
+
+## Code layout
+
+The backend is split so that no product or model is built into the core:
+
+| Package | Holds | May import |
+|---|---|---|
+| `doclens.core` | Schemas, interfaces, chunking, hashing, page store, hybrid retrieval | Only `doclens.core` |
+| `doclens.providers` | Model implementations behind core interfaces (`local/`: bge-m3, bge-reranker-v2-m3) | `doclens.core` |
+| `doclens.apps` | One adapter per product (`claude_code/`: web docs crawl) and the `APPS` registry | `doclens.core` |
+| `doclens.cli` | Wires an app, providers and the core together | Everything |

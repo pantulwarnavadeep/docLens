@@ -12,13 +12,14 @@ from pathlib import Path
 import httpx
 
 from doclens.apps import APPS
-from doclens.ingest.chunk import CHUNKER_VERSION, MAX_TOKENS, MIN_TOKENS, chunk_page
-from doclens.ingest.crawl import CrawlReport, crawl
-from doclens.ingest.fetch import FetchError, PoliteClient
-from doclens.ingest.render import browser_renderer
-from doclens.ingest.tokens import TokenCounter, bge_m3_counter
-from doclens.schemas import Chunk
-from doclens.storage.pages import Page, PageStore
+from doclens.apps.claude_code.crawl import CrawlReport, crawl
+from doclens.apps.claude_code.fetch import FetchError, PoliteClient
+from doclens.apps.claude_code.render import browser_renderer
+from doclens.core.ingest.chunk import CHUNKER_VERSION, MAX_TOKENS, MIN_TOKENS, chunk_page
+from doclens.core.interfaces import TokenCounter
+from doclens.core.schemas import Chunk
+from doclens.core.storage.pages import Page, PageStore
+from doclens.providers.local.tokens import bge_m3_counter
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 DEFAULT_APP = "claude-code"
@@ -128,8 +129,8 @@ def _qdrant():
 
 
 def _chunk_index(data_dir: Path):
-    from doclens.retrieval.bge import BgeM3Embedder
-    from doclens.retrieval.index import ChunkIndex
+    from doclens.core.retrieval.index import ChunkIndex
+    from doclens.providers.local.bge import BgeM3Embedder
 
     embedder = BgeM3Embedder(data_dir / "models")
     return ChunkIndex(_qdrant(), embedder, f"{embedder.name}|chunker-{CHUNKER_VERSION}")
@@ -149,8 +150,8 @@ def _index(app: str, store: PageStore, data_dir: Path) -> int:
 
 
 def _ask(args: argparse.Namespace, data_dir: Path) -> int:
-    from doclens.retrieval.bge import BgeReranker
-    from doclens.retrieval.retriever import Retriever
+    from doclens.core.retrieval.retriever import Retriever
+    from doclens.providers.local.bge import BgeReranker
 
     retriever = Retriever(_chunk_index(data_dir), BgeReranker(data_dir / "models"))
     ranked = retriever.retrieve(args.app, args.question, args.candidates, args.top)

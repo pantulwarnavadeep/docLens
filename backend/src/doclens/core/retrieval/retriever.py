@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass
 
-from doclens.interfaces import Reranker
-from doclens.retrieval.index import ChunkIndex
-from doclens.schemas import Chunk
+from doclens.core.interfaces import Reranker
+from doclens.core.retrieval.index import ChunkIndex
+from doclens.core.schemas import Chunk
 
 CANDIDATES = 30
 TOP_K = 6

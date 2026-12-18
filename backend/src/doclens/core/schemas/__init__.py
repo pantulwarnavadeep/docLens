@@ -1,6 +1,6 @@
 """Data schemas shared by every phase."""
 
-from doclens.schemas.models import (
+from doclens.core.schemas.models import (
     ActionLog,
     ActionMode,
     ActionResult,

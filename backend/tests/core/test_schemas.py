@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from doclens.schemas import ActionLog, Chunk, Manifest, UIAction
+from doclens.core.schemas import ActionLog, Chunk, Manifest, UIAction
 
 SOURCE = {
     "app": "claude-code",

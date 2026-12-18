@@ -30,3 +30,12 @@ Newest last. Each entry records the choice and what it costs.
 | 24 | 2 | Skip re-embedding unless a page's hash or the `index_version` (embedder + chunker) changed | Qdrant's own payload is the record of what is indexed, so it cannot drift from a separate table |
 | 25 | 2 | Reranker scores normalised to 0-1 with a sigmoid | Gives Phase 4 a threshold for "not in the docs" |
 | 26 | 2 | Download only the PyTorch weights of bge-m3, not its ONNX copy | Saves 2.3 GB |
+| 34 | D0 | FableCut becomes the primary app; Claude Code stays as a second app adapter | Work on the Claude Code action maps is parked on branch `phase3-claude-code-actions` |
+| 35 | D0 | Keep third-party repos outside the project (`A:\external\`), with `.gitignore` guards for `/FableCut-main/`, `/external/` and `*.zip` | Paths to the clone are configured, not relative; a zip can never be committed from this repo |
+| 36 | D0 | Split the backend into `core` (product- and model-independent), `providers` (model implementations) and `apps` (one adapter per product) | Imports changed everywhere; adding a product or model no longer touches the core |
+| 37 | D0 | The web crawler (fetch, discover, extract, render, crawl) lives in `apps/claude_code` for now | Moves to a shared web source when a second web-docs app needs it |
+| 38 | D0 | `content_hash` moves from the crawler to `core/ingest/hashing.py`; the bge-m3 tokenizer moves to `providers/local` | Every app hashes the same way; token counting stays tied to the embedder it measures for |
+| 39 | Plan | Groq is the primary cloud LLM, OpenRouter (free models) the secondary, Ollama the local option; bge-m3 and the reranker stay local. Replaces the original "Claude API" rule | Free tiers have tight daily limits and weaker structured-output support (strict JSON schema only on some models), so every reply is validated in code |
+| 40 | Plan | Cloud, Local and Hybrid modes, Hybrid by default; paid models only with `allow_paid = true`; rate limits come from config, not code | More configuration to keep right; a run can stall on free limits instead of spending money |
+| 41 | Plan | Auto mode acts only through synthetic clicks and keys; FableCut's REST API is read-only (`GET /api/project`, `/package.json`) for verification and version detection | Slower and less exact than editing through the API, but Auto does exactly what Guide shows |
+| 42 | Plan | DOM first, vision only for canvas areas (monitor, ruler, meters, scopes) | Timeline clips and the playhead are DOM, so most targets need no screenshots |

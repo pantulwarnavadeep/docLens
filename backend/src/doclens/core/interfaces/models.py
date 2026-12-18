@@ -4,9 +4,12 @@ Implementations are synchronous because local models block on the GPU. Async
 callers should run them in a worker thread.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
+
+TokenCounter = Callable[[str], int]
+"""Counts tokens the way the embedder will, so chunk sizes match what it sees."""
 
 
 @dataclass(frozen=True)

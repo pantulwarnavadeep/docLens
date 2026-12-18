@@ -6,9 +6,9 @@ from dataclasses import dataclass, field
 
 from qdrant_client import QdrantClient, models
 
-from doclens.interfaces import Embedder, Embedding
-from doclens.schemas import Chunk
-from doclens.storage.pages import Page
+from doclens.core.interfaces import Embedder, Embedding
+from doclens.core.schemas import Chunk
+from doclens.core.storage.pages import Page
 
 log = logging.getLogger(__name__)
 

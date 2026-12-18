@@ -1,12 +1,11 @@
 """Token counting with the embedding model's own tokenizer."""
 
-from collections.abc import Callable
 from pathlib import Path
 
 from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
 
-TokenCounter = Callable[[str], int]
+from doclens.core.interfaces import TokenCounter
 
 BGE_M3 = "BAAI/bge-m3"
 BGE_M3_REVISION = "5617a9f61b028005a4858fdac845db406aefb181"

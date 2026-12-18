@@ -1,6 +1,6 @@
 import pytest
 
-from doclens.ingest.extract import ExtractError, from_html, from_markdown
+from doclens.apps.claude_code.extract import ExtractError, from_html, from_markdown
 
 URL = "https://docs.test/en/keys"
 FILLER = "This paragraph explains the feature in enough words to count as main content. " * 4

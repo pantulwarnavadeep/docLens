@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from doclens.ingest.chunk import chunk_page
+from doclens.core.ingest.chunk import chunk_page
 
 URL = "https://docs.test/en/page"
 

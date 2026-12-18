@@ -3,11 +3,12 @@
 import httpx
 import pytest
 
-from doclens.apps import AppConfig
-from doclens.ingest.crawl import content_hash, crawl
-from doclens.ingest.discover import discover
-from doclens.ingest.fetch import FetchError, NotAllowedError, PoliteClient
-from doclens.storage.pages import PageStore
+from doclens.apps.claude_code.config import AppConfig
+from doclens.apps.claude_code.crawl import crawl
+from doclens.apps.claude_code.discover import discover
+from doclens.apps.claude_code.fetch import FetchError, NotAllowedError, PoliteClient
+from doclens.core.ingest.hashing import content_hash
+from doclens.core.storage.pages import PageStore
 
 BASE = "https://docs.test"
 CONFIG = AppConfig(

@@ -3,8 +3,8 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from doclens.ingest.crawl import Renderer
-from doclens.ingest.fetch import USER_AGENT, FetchError
+from doclens.apps.claude_code.crawl import Renderer
+from doclens.apps.claude_code.fetch import USER_AGENT, FetchError
 
 
 @asynccontextmanager

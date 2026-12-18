@@ -13,8 +13,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from itertools import groupby, pairwise
 
-from doclens.ingest.tokens import TokenCounter
-from doclens.schemas import Chunk
+from doclens.core.interfaces import TokenCounter
+from doclens.core.schemas import Chunk
 
 CHUNKER_VERSION = "1"
 """Bump when output changes, so pages are re-indexed."""

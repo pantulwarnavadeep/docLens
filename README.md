@@ -55,7 +55,7 @@ uv run pytest
 
 | Folder | Contents |
 |---|---|
-| `backend/` | Ingestion, retrieval, answers and the API |
+| `backend/` | Ingestion, retrieval, answers and the API: `core/`, `providers/`, `apps/` (see [architecture](docs/architecture.md#code-layout)) |
 | `extension/` | Browser extension (Phase 6) |
 | `overlay/` | Desktop overlay (Phase 9) |
 | `evals/` | Question sets and reports (Phase 4) |

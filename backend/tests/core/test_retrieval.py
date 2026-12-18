@@ -8,11 +8,11 @@ from collections import Counter
 import pytest
 from qdrant_client import QdrantClient
 
-from doclens.interfaces import Embedding, SparseVector
-from doclens.retrieval.index import ChunkIndex, collection_name
-from doclens.retrieval.retriever import Retriever
-from doclens.schemas import Chunk
-from doclens.storage.pages import Page
+from doclens.core.interfaces import Embedding, SparseVector
+from doclens.core.retrieval.index import ChunkIndex, collection_name
+from doclens.core.retrieval.retriever import Retriever
+from doclens.core.schemas import Chunk
+from doclens.core.storage.pages import Page
 
 APP = "demo"
 DIMENSION = 8

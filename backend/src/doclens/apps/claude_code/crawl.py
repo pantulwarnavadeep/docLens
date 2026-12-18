@@ -1,17 +1,17 @@
 """Crawl one app's docs and store only what changed."""
 
-import hashlib
 import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from doclens.apps import AppConfig
-from doclens.ingest import extract
-from doclens.ingest.discover import PageRef, discover
-from doclens.ingest.fetch import FetchError, NotAllowedError, PoliteClient
-from doclens.storage.pages import Page, PageStore
+from doclens.apps.claude_code import extract
+from doclens.apps.claude_code.config import AppConfig
+from doclens.apps.claude_code.discover import PageRef, discover
+from doclens.apps.claude_code.fetch import FetchError, NotAllowedError, PoliteClient
+from doclens.core.ingest.hashing import content_hash
+from doclens.core.storage.pages import Page, PageStore
 
 log = logging.getLogger(__name__)
 
@@ -34,12 +34,6 @@ class CrawlReport:
     failed: dict[str, str] = field(default_factory=dict)
     removal_skipped: int = 0
     """Pages missing from discovery but kept, because too many vanished at once."""
-
-
-def content_hash(markdown: str) -> str:
-    """Hash cleaned text. Trailing whitespace is not a change."""
-    normalised = "\n".join(line.rstrip() for line in markdown.strip().splitlines())
-    return hashlib.sha256(normalised.encode()).hexdigest()
 
 
 async def crawl(

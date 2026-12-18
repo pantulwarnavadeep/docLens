@@ -1,4 +1,4 @@
-"""The products DocLens can learn."""
+"""How to fetch the Claude Code docs from the web."""
 
 from pydantic import BaseModel, ConfigDict
 
@@ -33,5 +33,3 @@ CLAUDE_CODE = AppConfig(
     version_url="https://code.claude.com/docs/en/changelog.md",
     version_pattern=r"(?m)^\*\*(\d+\.\d+\.\d+)\*\*\s*$",
 )
-
-APPS = {config.app: config for config in (CLAUDE_CODE,)}
