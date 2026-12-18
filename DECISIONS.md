@@ -15,3 +15,12 @@ Newest last. Each entry records the choice and what it costs.
 | 9 | 0 | Pin exact versions and add each dependency in the phase that first uses it | Upgrades are manual |
 | 10 | 0 | Publish Qdrant on 127.0.0.1 only | Other machines cannot reach it, which is intended because it has no authentication |
 | 11 | 0 | Reject unknown fields in every schema | Adding a field means updating the schema first |
+| 12 | 1 | Skip the Claude Code changelog, and read only the product version from it | "When was X added?" cannot be answered. Indexing 1.7 MB of release notes would crowd out current instructions |
+| 13 | 1 | Store cleaned pages in SQLite and derive chunks on demand | Chunks are recomputed (under 30 s for 228 pages), but chunking can change without a new crawl |
+| 14 | 1 | A page's `version` is the product version when its current content was first seen | Unchanged pages keep an older version, so a product release does not force a full re-index |
+| 15 | 1 | Count chunk sizes with the bge-m3 tokenizer, including the breadcrumb and URL | Sizes match the embedder, but must be rechecked if it is swapped |
+| 16 | 1 | Split oversized tables and code, repeating the table header or code fence | Slight duplication, but every chunk stands alone |
+| 17 | 1 | Unwrap tables from layout divs before running Trafilatura | Works around Trafilatura 2.4.0 silently dropping them, including shortcut tables |
+| 18 | 1 | If more than half the known pages vanish from the index, delete nothing | A real mass removal needs manual cleanup, but a broken index cannot wipe the store |
+| 19 | 1 | Pages that redirect off the allowed domains are skipped | `claude-tag` moved to claude.com and is not covered |
+| 20 | 1 | Pin tokenizers 0.23.3, not 1.0.0 | transformers 5.27.1 requires `<0.24` |

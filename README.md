@@ -3,7 +3,8 @@
 DocLens learns a software product's official documentation, answers questions
 while you use that product, and points a guide cursor at the right control.
 
-**Status:** Phase 0 (setup). There is nothing to use yet.
+**Status:** Phase 1 (ingestion). It can download and chunk docs, but not answer
+questions yet.
 
 ## Set up
 
@@ -17,6 +18,19 @@ uv run pytest
 ```
 
 To use another port, copy `.env.example` to `.env` and change it there.
+
+## Learn an app's docs
+
+Run these in `backend/`:
+
+```sh
+uv run playwright install chromium    # once, for pages that need JavaScript
+uv run doclens crawl claude-code      # about 4 minutes, one request per second
+uv run doclens chunks claude-code     # chunk the stored pages and report sizes
+```
+
+Crawling again updates only pages whose content changed. Crawled docs stay in
+`data/` for your own use. Do not redistribute them.
 
 ## Checks
 
