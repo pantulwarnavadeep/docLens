@@ -7,33 +7,57 @@ import logging
 import os
 import statistics
 import sys
+from collections import Counter
 from pathlib import Path
 
 import httpx
 
-from doclens.apps import APPS
+from doclens.apps import APPS, LOCAL_APPS, WEB_APPS
 from doclens.apps.claude_code.crawl import CrawlReport, crawl
 from doclens.apps.claude_code.fetch import FetchError, PoliteClient
 from doclens.apps.claude_code.render import browser_renderer
 from doclens.core.ingest.chunk import CHUNKER_VERSION, MAX_TOKENS, MIN_TOKENS, chunk_page
+from doclens.core.ingest.sync import SyncReport, sync_pages
 from doclens.core.interfaces import TokenCounter
 from doclens.core.schemas import Chunk
 from doclens.core.storage.pages import Page, PageStore
 from doclens.providers.local.tokens import bge_m3_counter
 
-DATA_DIR = Path(__file__).resolve().parents[3] / "data"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DATA_DIR = REPO_ROOT / "data"
 DEFAULT_APP = "claude-code"
 
 
+def load_env_file(path: Path) -> None:
+    """Read KEY=value lines from a git-ignored .env file.
+
+    Variables already set win, and empty values are skipped, so a blank
+    `KEY=` line does not hide a value set some other way. Values are never logged.
+    """
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.partition("=")
+        key = key.strip()
+        value = value.strip().strip("\"'")
+        if sep and key and value and not key.startswith("#"):
+            os.environ.setdefault(key, value)
+
+
 def main() -> int:
+    load_env_file(REPO_ROOT / ".env")
     parser = argparse.ArgumentParser(prog="doclens")
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    crawl_parser = commands.add_parser("crawl", help="download an app's docs")
-    crawl_parser.add_argument("app", choices=sorted(APPS))
+    crawl_parser = commands.add_parser("crawl", help="download a web app's docs")
+    crawl_parser.add_argument("app", choices=sorted(WEB_APPS))
     crawl_parser.add_argument("--limit", type=int, help="fetch only the first N pages")
     crawl_parser.add_argument("--delay", type=float, default=1.0, help="seconds between requests")
+
+    ingest_parser = commands.add_parser("ingest", help="read an app's docs from a local repo")
+    ingest_parser.add_argument("app", choices=sorted(LOCAL_APPS))
+    ingest_parser.add_argument("--repo", type=Path, help="the repo's root folder")
 
     chunks_parser = commands.add_parser("chunks", help="chunk stored pages and report sizes")
     chunks_parser.add_argument("app", choices=sorted(APPS))
@@ -61,6 +85,8 @@ def main() -> int:
             report = asyncio.run(_crawl(args.app, store, args.limit, args.delay))
             _print_report(report)
             return 1 if report.failed else 0
+        if args.command == "ingest":
+            return _ingest(args.app, args.repo, store)
         if args.command == "index":
             return _index(args.app, store, args.data_dir)
         if args.command == "ask":
@@ -74,7 +100,7 @@ def main() -> int:
 
 
 async def _crawl(app: str, store: PageStore, limit: int | None, delay: float) -> CrawlReport:
-    config = APPS[app]
+    config = WEB_APPS[app]
     async with httpx.AsyncClient(timeout=30) as http, browser_renderer() as render:
         return await crawl(config, PoliteClient(http, config.domains, delay), store, render, limit)
 
@@ -93,25 +119,63 @@ def _print_report(report: CrawlReport) -> None:
 def _chunks(app: str, store: PageStore, data_dir: Path) -> int:
     pages = store.pages(app)
     if not pages:
-        print(f"no pages stored for {app}; run: doclens crawl {app}", file=sys.stderr)
+        print(f"no pages stored for {app}; run: {_load_command(app)}", file=sys.stderr)
         return 1
     count_tokens = bge_m3_counter(data_dir / "models")
     sizes: list[int] = []
     short_pages = 0
+    audiences: Counter[str] = Counter()
+    areas: Counter[str] = Counter()
     for page in pages:
         chunks = _chunk(page, count_tokens)
         page_sizes = [count_tokens(chunk.text) for chunk in chunks]
         short_pages += len(page_sizes) == 1 and page_sizes[0] < MIN_TOKENS
         sizes += page_sizes
+        audiences.update(str(chunk.audience) for chunk in chunks if chunk.audience)
+        areas.update(chunk.ui_area for chunk in chunks if chunk.ui_area)
     print(f"pages      {len(pages)}")
     print(f"chunks     {len(sizes)}")
     print(f"tokens     min {min(sizes)}, median {statistics.median(sizes):.0f}, max {max(sizes)}")
     print(f"under {MIN_TOKENS}  {sum(s < MIN_TOKENS for s in sizes)} ({short_pages} whole pages)")
     print(f"over {MAX_TOKENS}   {sum(s > MAX_TOKENS for s in sizes)}")
+    if audiences:
+        print("audience   " + ", ".join(f"{k} {v}" for k, v in audiences.most_common()))
+    if areas:
+        print("ui areas   " + ", ".join(f"{k} {v}" for k, v in areas.most_common()))
     return 0
 
 
+def _load_command(app: str) -> str:
+    return f"doclens ingest {app}" if app in LOCAL_APPS else f"doclens crawl {app}"
+
+
+def _ingest(app: str, repo: Path | None, store: PageStore) -> int:
+    config = LOCAL_APPS[app]
+    root = repo or (Path(os.environ[config.repo_env]) if os.environ.get(config.repo_env) else None)
+    if root is None:
+        print(f"set {config.repo_env} in .env, or pass --repo", file=sys.stderr)
+        return 1
+    try:
+        version, pages = config.load_pages(root, None)
+    except (OSError, ValueError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    report = sync_pages(store, app, pages)
+    _print_sync(version, len(pages), report)
+    return 0
+
+
+def _print_sync(version: str, total: int, report: SyncReport) -> None:
+    print(f"version    {version}")
+    print(f"sections   {total}")
+    for name in ("added", "changed", "unchanged", "removed"):
+        print(f"{name:<10} {len(getattr(report, name))}")
+    if report.removal_skipped:
+        print(f"kept {report.removal_skipped} sections that vanished all at once")
+
+
 def _chunk(page: Page, count_tokens: TokenCounter) -> list[Chunk]:
+    local = LOCAL_APPS.get(page.app)
     return chunk_page(
         page.markdown,
         app=page.app,
@@ -119,6 +183,9 @@ def _chunk(page: Page, count_tokens: TokenCounter) -> list[Chunk]:
         source_url=page.source_url,
         content_hash=page.content_hash,
         count_tokens=count_tokens,
+        source_path=page.source_path,
+        audience=page.audience,
+        classify=local.classify if local else None,
     )
 
 
@@ -128,21 +195,24 @@ def _qdrant():
     return QdrantClient(url=os.environ.get("QDRANT_URL", "http://127.0.0.1:6333"))
 
 
-def _chunk_index(data_dir: Path):
+def _chunk_index(data_dir: Path, app: str):
     from doclens.core.retrieval.index import ChunkIndex
     from doclens.providers.local.bge import BgeM3Embedder
 
     embedder = BgeM3Embedder(data_dir / "models")
-    return ChunkIndex(_qdrant(), embedder, f"{embedder.name}|chunker-{CHUNKER_VERSION}")
+    version = f"{embedder.name}|chunker-{CHUNKER_VERSION}"
+    if app in LOCAL_APPS:  # Claude Code keeps its original index version
+        version += f"|{LOCAL_APPS[app].rules_version}"
+    return ChunkIndex(_qdrant(), embedder, version)
 
 
 def _index(app: str, store: PageStore, data_dir: Path) -> int:
     pages = store.pages(app)
     if not pages:
-        print(f"no pages stored for {app}; run: doclens crawl {app}", file=sys.stderr)
+        print(f"no pages stored for {app}; run: {_load_command(app)}", file=sys.stderr)
         return 1
     count_tokens = bge_m3_counter(data_dir / "models")
-    report = _chunk_index(data_dir).sync(app, pages, lambda page: _chunk(page, count_tokens))
+    report = _chunk_index(data_dir, app).sync(app, pages, lambda page: _chunk(page, count_tokens))
     for name in ("added", "updated", "unchanged", "removed"):
         print(f"{name:<10} {len(getattr(report, name))}")
     print(f"chunks     {report.chunks_written} embedded")
@@ -153,7 +223,7 @@ def _ask(args: argparse.Namespace, data_dir: Path) -> int:
     from doclens.core.retrieval.retriever import Retriever
     from doclens.providers.local.bge import BgeReranker
 
-    retriever = Retriever(_chunk_index(data_dir), BgeReranker(data_dir / "models"))
+    retriever = Retriever(_chunk_index(data_dir, args.app), BgeReranker(data_dir / "models"))
     ranked = retriever.retrieve(args.app, args.question, args.candidates, args.top)
     if not ranked:
         print(f"nothing indexed for {args.app}; run: doclens index {args.app}", file=sys.stderr)

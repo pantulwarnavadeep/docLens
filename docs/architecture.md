@@ -24,6 +24,11 @@ accessibility tree, then vision, then a text-only instruction.
 4. **Store** pages in SQLite, writing only those whose content hash changed.
 5. **Chunk** by heading into 300-800 tokens, each starting with breadcrumb and URL.
 
+Apps whose docs ship in a local repository (FableCut) skip steps 1-3. Their adapter
+reads the files of the tagged release, splits them into sections and links each one
+to the official docs site or to GitHub at that tag. Each chunk also records its
+source file, its audience (user or agent) and the UI area it covers.
+
 ## Retrieval
 
 Each app has its own Qdrant collection. Every chunk is stored with a dense

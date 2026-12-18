@@ -26,11 +26,21 @@ class _Sourced(_Model):
     source_url: HttpUrl
 
 
+class Audience(StrEnum):
+    USER = "user"  # written for people using the product
+    AGENT = "agent"  # written for agents or developers (APIs, schemas, internals)
+
+
 class Chunk(_Sourced):
     id: NonEmptyStr
     breadcrumb: list[NonEmptyStr]
     text: NonEmptyStr
     content_hash: Sha256Hex
+    source_path: NonEmptyStr | None = None
+    """Repo file the chunk came from, for apps read from a local repo."""
+    audience: Audience | None = None
+    ui_area: NonEmptyStr | None = None
+    """Part of the product the chunk is about, such as "timeline" or "export"."""
 
 
 class ElementType(StrEnum):

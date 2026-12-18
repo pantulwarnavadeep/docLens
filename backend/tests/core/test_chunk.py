@@ -112,3 +112,39 @@ def test_ids_are_stable_and_unique():
 
 def test_empty_page_has_no_chunks():
     assert chunks_of("# Only a title\n") == []
+
+
+def test_source_metadata_and_area_are_attached():
+    seen = []
+
+    def classify(breadcrumb, text):
+        seen.append(breadcrumb)
+        return "export"
+
+    chunks = chunk_page(
+        "# Doc\n\n## Export\n\nClick Export.\n",
+        app="demo",
+        version="1",
+        source_url="https://example.com/doc",
+        content_hash="a" * 64,
+        count_tokens=lambda text: len(text.split()),
+        source_path="README.md",
+        audience="user",
+        classify=classify,
+    )
+    assert [(c.source_path, c.audience, c.ui_area) for c in chunks] == [
+        ("README.md", "user", "export")
+    ]
+    assert seen == [("Doc", "Export")]
+
+
+def test_metadata_defaults_to_none():
+    [chunk] = chunk_page(
+        "# Doc\n\ntext\n",
+        app="demo",
+        version="1",
+        source_url="https://example.com/doc",
+        content_hash="a" * 64,
+        count_tokens=lambda text: len(text.split()),
+    )
+    assert (chunk.source_path, chunk.audience, chunk.ui_area) == (None, None, None)

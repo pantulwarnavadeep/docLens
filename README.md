@@ -38,7 +38,18 @@ uv run doclens index claude-code      # embeds every chunk into Qdrant
 uv run doclens ask "how do I open settings?"
 ```
 
-Crawling and indexing again only process pages whose content changed. Crawled docs stay in
+FableCut is read from a local clone of its repository (README, CLAUDE.md, the Studio
+guide, the changelog and the shortcuts dialog). Point `FABLECUT_REPO` in `.env` at the
+folder holding its `package.json`, or pass `--repo`:
+
+```sh
+uv run doclens ingest fablecut        # store one page per docs section
+uv run doclens chunks fablecut        # sizes, audience and UI-area counts
+uv run doclens index fablecut
+uv run doclens ask --app fablecut "how do I export a video?"
+```
+
+Crawling, ingesting and indexing again only process pages whose content changed. Crawled docs stay in
 `data/` for your own use. Do not redistribute them.
 
 ## Checks

@@ -16,6 +16,9 @@ from itertools import groupby, pairwise
 from doclens.core.interfaces import TokenCounter
 from doclens.core.schemas import Chunk
 
+AreaClassifier = Callable[[tuple[str, ...], str], str | None]
+"""Names the part of the product a chunk is about, from its breadcrumb and text."""
+
 CHUNKER_VERSION = "1"
 """Bump when output changes, so pages are re-indexed."""
 MIN_TOKENS = 300
@@ -58,6 +61,9 @@ def chunk_page(
     count_tokens: TokenCounter,
     min_tokens: int = MIN_TOKENS,
     max_tokens: int = MAX_TOKENS,
+    source_path: str | None = None,
+    audience: str | None = None,
+    classify: AreaClassifier | None = None,
 ) -> list[Chunk]:
     def render(pieces: list[Piece]) -> str:
         return f"{' > '.join(_breadcrumb(pieces))}\n{source_url}\n\n{_join(pieces)}"
@@ -94,6 +100,9 @@ def chunk_page(
             breadcrumb=list(_breadcrumb(group)),
             text=render(group),
             content_hash=content_hash,
+            source_path=source_path,
+            audience=audience,
+            ui_area=classify(_breadcrumb(group), _join(group)) if classify else None,
         )
         for index, group in enumerate(groups)
     ]
