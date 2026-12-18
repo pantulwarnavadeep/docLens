@@ -24,4 +24,17 @@ accessibility tree, then vision, then a text-only instruction.
 4. **Store** pages in SQLite, writing only those whose content hash changed.
 5. **Chunk** by heading into 300-800 tokens, each starting with breadcrumb and URL.
 
+## Retrieval
+
+Each app has its own Qdrant collection. Every chunk is stored with a dense
+vector and a sparse (keyword weight) vector from bge-m3, plus its provenance:
+app, version, source URL and breadcrumb.
+
+A question is embedded the same way. Qdrant takes the top 30 from each vector
+type and fuses them by reciprocal rank. bge-reranker-v2-m3 then scores each of
+the 30 against the question and keeps the best 6.
+
+The embedder and reranker sit behind the `Embedder` and `Reranker` interfaces in
+`doclens.interfaces`, so cloud models can replace them.
+
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).

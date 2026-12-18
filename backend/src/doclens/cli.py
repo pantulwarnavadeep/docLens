@@ -2,7 +2,9 @@
 
 import argparse
 import asyncio
+import io
 import logging
+import os
 import statistics
 import sys
 from pathlib import Path
@@ -10,14 +12,16 @@ from pathlib import Path
 import httpx
 
 from doclens.apps import APPS
-from doclens.ingest.chunk import MAX_TOKENS, MIN_TOKENS, chunk_page
+from doclens.ingest.chunk import CHUNKER_VERSION, MAX_TOKENS, MIN_TOKENS, chunk_page
 from doclens.ingest.crawl import CrawlReport, crawl
 from doclens.ingest.fetch import FetchError, PoliteClient
 from doclens.ingest.render import browser_renderer
-from doclens.ingest.tokens import bge_m3_counter
-from doclens.storage.pages import PageStore
+from doclens.ingest.tokens import TokenCounter, bge_m3_counter
+from doclens.schemas import Chunk
+from doclens.storage.pages import Page, PageStore
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
+DEFAULT_APP = "claude-code"
 
 
 def main() -> int:
@@ -33,7 +37,20 @@ def main() -> int:
     chunks_parser = commands.add_parser("chunks", help="chunk stored pages and report sizes")
     chunks_parser.add_argument("app", choices=sorted(APPS))
 
+    index_parser = commands.add_parser("index", help="embed stored pages into Qdrant")
+    index_parser.add_argument("app", choices=sorted(APPS))
+
+    ask_parser = commands.add_parser("ask", help="show the doc chunks that best answer a question")
+    ask_parser.add_argument("question")
+    ask_parser.add_argument("--app", choices=sorted(APPS), default=DEFAULT_APP)
+    ask_parser.add_argument("--top", type=int, default=6)
+    ask_parser.add_argument("--candidates", type=int, default=30)
+
     args = parser.parse_args()
+    # Docs contain characters such as "→" that a Windows code page cannot encode.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     logging.basicConfig(level=logging.WARNING, format="%(message)s", stream=sys.stderr)
     logging.getLogger("doclens").setLevel(logging.INFO)
 
@@ -43,6 +60,10 @@ def main() -> int:
             report = asyncio.run(_crawl(args.app, store, args.limit, args.delay))
             _print_report(report)
             return 1 if report.failed else 0
+        if args.command == "index":
+            return _index(args.app, store, args.data_dir)
+        if args.command == "ask":
+            return _ask(args, args.data_dir)
         return _chunks(args.app, store, args.data_dir)
     except FetchError as error:
         print(f"error: {error}", file=sys.stderr)
@@ -77,14 +98,7 @@ def _chunks(app: str, store: PageStore, data_dir: Path) -> int:
     sizes: list[int] = []
     short_pages = 0
     for page in pages:
-        chunks = chunk_page(
-            page.markdown,
-            app=page.app,
-            version=page.version,
-            source_url=page.source_url,
-            content_hash=page.content_hash,
-            count_tokens=count_tokens,
-        )
+        chunks = _chunk(page, count_tokens)
         page_sizes = [count_tokens(chunk.text) for chunk in chunks]
         short_pages += len(page_sizes) == 1 and page_sizes[0] < MIN_TOKENS
         sizes += page_sizes
@@ -93,4 +107,62 @@ def _chunks(app: str, store: PageStore, data_dir: Path) -> int:
     print(f"tokens     min {min(sizes)}, median {statistics.median(sizes):.0f}, max {max(sizes)}")
     print(f"under {MIN_TOKENS}  {sum(s < MIN_TOKENS for s in sizes)} ({short_pages} whole pages)")
     print(f"over {MAX_TOKENS}   {sum(s > MAX_TOKENS for s in sizes)}")
+    return 0
+
+
+def _chunk(page: Page, count_tokens: TokenCounter) -> list[Chunk]:
+    return chunk_page(
+        page.markdown,
+        app=page.app,
+        version=page.version,
+        source_url=page.source_url,
+        content_hash=page.content_hash,
+        count_tokens=count_tokens,
+    )
+
+
+def _qdrant():
+    from qdrant_client import QdrantClient
+
+    return QdrantClient(url=os.environ.get("QDRANT_URL", "http://127.0.0.1:6333"))
+
+
+def _chunk_index(data_dir: Path):
+    from doclens.retrieval.bge import BgeM3Embedder
+    from doclens.retrieval.index import ChunkIndex
+
+    embedder = BgeM3Embedder(data_dir / "models")
+    return ChunkIndex(_qdrant(), embedder, f"{embedder.name}|chunker-{CHUNKER_VERSION}")
+
+
+def _index(app: str, store: PageStore, data_dir: Path) -> int:
+    pages = store.pages(app)
+    if not pages:
+        print(f"no pages stored for {app}; run: doclens crawl {app}", file=sys.stderr)
+        return 1
+    count_tokens = bge_m3_counter(data_dir / "models")
+    report = _chunk_index(data_dir).sync(app, pages, lambda page: _chunk(page, count_tokens))
+    for name in ("added", "updated", "unchanged", "removed"):
+        print(f"{name:<10} {len(getattr(report, name))}")
+    print(f"chunks     {report.chunks_written} embedded")
+    return 0
+
+
+def _ask(args: argparse.Namespace, data_dir: Path) -> int:
+    from doclens.retrieval.bge import BgeReranker
+    from doclens.retrieval.retriever import Retriever
+
+    retriever = Retriever(_chunk_index(data_dir), BgeReranker(data_dir / "models"))
+    ranked = retriever.retrieve(args.app, args.question, args.candidates, args.top)
+    if not ranked:
+        print(f"nothing indexed for {args.app}; run: doclens index {args.app}", file=sys.stderr)
+        return 1
+    for position, item in enumerate(ranked, 1):
+        chunk = item.chunk
+        body = chunk.text.split("\n\n", 1)[-1]
+        preview = " ".join(body.split())[:160]
+        print(f"{position}. score {item.rerank_score:.3f}  (hybrid rank {item.hybrid_rank})")
+        print(f"   {' > '.join(chunk.breadcrumb)}")
+        print(f"   {chunk.source_url}")
+        print(f"   {preview}")
     return 0

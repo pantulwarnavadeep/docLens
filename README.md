@@ -3,8 +3,8 @@
 DocLens learns a software product's official documentation, answers questions
 while you use that product, and points a guide cursor at the right control.
 
-**Status:** Phase 1 (ingestion). It can download and chunk docs, but not answer
-questions yet.
+**Status:** Phase 2 (retrieval). It can find the doc passages that answer a
+question, but does not write answers yet.
 
 ## Set up
 
@@ -29,7 +29,16 @@ uv run doclens crawl claude-code      # about 4 minutes, one request per second
 uv run doclens chunks claude-code     # chunk the stored pages and report sizes
 ```
 
-Crawling again updates only pages whose content changed. Crawled docs stay in
+Then index them and search. The `ml` extra adds PyTorch and the local models
+(several GB). It uses an NVIDIA GPU when one is available, otherwise the CPU.
+
+```sh
+uv sync --extra ml
+uv run doclens index claude-code      # embeds every chunk into Qdrant
+uv run doclens ask "how do I open settings?"
+```
+
+Crawling and indexing again only process pages whose content changed. Crawled docs stay in
 `data/` for your own use. Do not redistribute them.
 
 ## Checks

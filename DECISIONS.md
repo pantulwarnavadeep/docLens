@@ -24,3 +24,9 @@ Newest last. Each entry records the choice and what it costs.
 | 18 | 1 | If more than half the known pages vanish from the index, delete nothing | A real mass removal needs manual cleanup, but a broken index cannot wipe the store |
 | 19 | 1 | Pages that redirect off the allowed domains are skipped | `claude-tag` moved to claude.com and is not covered |
 | 20 | 1 | Pin tokenizers 0.23.3, not 1.0.0 | transformers 5.27.1 requires `<0.24` |
+| 21 | 2 | Put PyTorch, FlagEmbedding and transformers in an optional `ml` extra | CI stays fast and GPU-free; retrieval tests use stand-in models, so CI never runs the real ones |
+| 22 | 2 | PyTorch 2.16.0 from the CUDA 13.2 index on Windows, the CPU index elsewhere | The only CUDA build published for this version; Linux and Docker run on CPU until changed |
+| 23 | 2 | Fuse dense and sparse candidates with reciprocal rank fusion, 30 each | Needs no score calibration between the two, but ignores how confident each side is |
+| 24 | 2 | Skip re-embedding unless a page's hash or the `index_version` (embedder + chunker) changed | Qdrant's own payload is the record of what is indexed, so it cannot drift from a separate table |
+| 25 | 2 | Reranker scores normalised to 0-1 with a sigmoid | Gives Phase 4 a threshold for "not in the docs" |
+| 26 | 2 | Download only the PyTorch weights of bge-m3, not its ONNX copy | Saves 2.3 GB |

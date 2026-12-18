@@ -16,6 +16,8 @@ from itertools import groupby, pairwise
 from doclens.ingest.tokens import TokenCounter
 from doclens.schemas import Chunk
 
+CHUNKER_VERSION = "1"
+"""Bump when output changes, so pages are re-indexed."""
 MIN_TOKENS = 300
 MAX_TOKENS = 800
 JOIN_SLACK = 10

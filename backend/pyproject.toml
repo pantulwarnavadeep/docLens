@@ -12,9 +12,14 @@ dependencies = [
     "playwright==1.66.0",
     "protego==0.7.0",
     "pydantic==2.14.4",
+    "qdrant-client==1.20.1",
     "tokenizers==0.23.3",
     "trafilatura==2.4.0",
 ]
+
+[project.optional-dependencies]
+# Local embedding and reranking models. Large, so CI does not install them.
+ml = ["FlagEmbedding==1.4.2", "torch==2.16.0", "transformers==5.27.1"]
 
 [project.scripts]
 doclens = "doclens.cli:main"
@@ -41,3 +46,19 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu132", marker = "sys_platform == 'win32'" },
+    { index = "pytorch-cpu", marker = "sys_platform != 'win32'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
