@@ -15,12 +15,36 @@ log = logging.getLogger(__name__)
 DENSE = "dense"
 SPARSE = "sparse"
 UPSERT_BATCH = 64
+FILTER_FIELDS = ("chunk.source_url", "chunk.version", "chunk.audience", "chunk.ui_area")
+"""Payload fields with a keyword index, so filters on them stay fast."""
 
 ChunkPage = Callable[[Page], list[Chunk]]
 
 
 def collection_name(app: str) -> str:
     return f"doclens_{app}"
+
+
+@dataclass(frozen=True)
+class SearchFilter:
+    """Only chunks that match every field given. Several values in one field mean any of them."""
+
+    versions: tuple[str, ...] = ()
+    """Versions in which the chunk's content first appeared."""
+    audiences: tuple[str, ...] = ()
+    ui_areas: tuple[str, ...] = ()
+
+    def to_qdrant(self) -> models.Filter | None:
+        conditions = [
+            models.FieldCondition(key=key, match=models.MatchAny(any=list(values)))
+            for key, values in (
+                ("chunk.version", self.versions),
+                ("chunk.audience", self.audiences),
+                ("chunk.ui_area", self.ui_areas),
+            )
+            if values
+        ]
+        return models.Filter(must=conditions) if conditions else None
 
 
 @dataclass(frozen=True)
@@ -71,29 +95,43 @@ class ChunkIndex:
             report.removed.append(url)
         return report
 
-    def search(self, app: str, query: str, limit: int = 30) -> list[Hit]:
-        """Hybrid search: dense and sparse candidates fused by reciprocal rank."""
+    def search(
+        self, app: str, query: str, limit: int = 30, where: SearchFilter | None = None
+    ) -> list[Hit]:
+        """Hybrid search: dense and sparse candidates fused by reciprocal rank.
+
+        Each side fetches twice `limit` and every fused point is returned, then
+        sorted by score and chunk id before the cut. Qdrant returns points of equal
+        fused score in no fixed order, so cutting its list directly made the last
+        candidates differ from run to run.
+        """
         embedding = self._embedder.embed_query(query)
+        condition = where.to_qdrant() if where else None
+        depth = 2 * limit
         response = self._client.query_points(
             collection_name(app),
             prefetch=[
-                models.Prefetch(query=embedding.dense, using=DENSE, limit=limit),
+                models.Prefetch(query=embedding.dense, using=DENSE, limit=depth, filter=condition),
                 models.Prefetch(
                     query=models.SparseVector(
                         indices=embedding.sparse.indices, values=embedding.sparse.values
                     ),
                     using=SPARSE,
-                    limit=limit,
+                    limit=depth,
+                    filter=condition,
                 ),
             ],
             query=models.FusionQuery(fusion=models.Fusion.RRF),
-            limit=limit,
+            query_filter=condition,
+            limit=2 * depth,  # the whole union of both sides
             with_payload=True,
         )
-        return [
+        hits = [
             Hit(chunk=Chunk.model_validate({**point.payload["chunk"]}), score=point.score)
             for point in response.points
         ]
+        hits.sort(key=lambda hit: (-hit.score, hit.chunk.id))
+        return hits[:limit]
 
     def _ensure_collection(self, app: str) -> str:
         name = collection_name(app)
@@ -104,6 +142,7 @@ class ChunkIndex:
                     f"{name} holds {dense.size}-dimension vectors but the embedder makes "
                     f"{self._embedder.dimension}; delete the collection to re-index"
                 )
+            self._index_fields(name)  # collections made before D3 lack the newer indexes
             return name
         self._client.create_collection(
             name,
@@ -114,10 +153,16 @@ class ChunkIndex:
             },
             sparse_vectors_config={SPARSE: models.SparseVectorParams()},
         )
-        self._client.create_payload_index(
-            name, "chunk.source_url", field_schema=models.PayloadSchemaType.KEYWORD
-        )
+        self._index_fields(name)
         return name
+
+    def _index_fields(self, name: str) -> None:
+        schema = self._client.get_collection(name).payload_schema
+        for field_name in FILTER_FIELDS:
+            if field_name not in schema:
+                self._client.create_payload_index(
+                    name, field_name, field_schema=models.PayloadSchemaType.KEYWORD
+                )
 
     def _indexed_pages(self, collection: str) -> dict[str, tuple[str, str]]:
         """(content hash, index version) for each page in the collection."""

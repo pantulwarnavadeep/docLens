@@ -49,6 +49,11 @@ A question is embedded the same way. Qdrant takes the top 30 from each vector
 type and fuses them by reciprocal rank. bge-reranker-v2-m3 then scores each of
 the 30 against the question and keeps the best 6.
 
+Searches can be filtered by version, audience and UI area (keyword payload
+indexes). Each side fetches 60 so the fused list is cut to 30 in a fixed order,
+ties broken by chunk id. The final order multiplies the reranker score by an
+audience weight, so user docs win over the agent manual when both fit equally.
+
 The embedder and reranker sit behind the `Embedder` and `Reranker` interfaces in
 `doclens.core.interfaces`, so cloud models can replace them.
 

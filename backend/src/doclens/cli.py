@@ -28,7 +28,7 @@ from doclens.providers.local.tokens import bge_m3_counter
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = REPO_ROOT / "data"
-DEFAULT_APP = "claude-code"
+DEFAULT_APP = "fablecut"
 
 
 def load_env_file(path: Path) -> None:
@@ -84,6 +84,26 @@ def main() -> int:
     ask_parser.add_argument("--app", choices=sorted(APPS), default=DEFAULT_APP)
     ask_parser.add_argument("--top", type=int, default=6)
     ask_parser.add_argument("--candidates", type=int, default=30)
+    ask_parser.add_argument(
+        "--area", action="append", default=[], help="only this UI area (repeat for several)"
+    )
+    ask_parser.add_argument(
+        "--audience",
+        action="append",
+        default=[],
+        choices=["user", "agent"],
+        help="only docs written for this audience",
+    )
+    ask_parser.add_argument(
+        "--version",
+        action="append",
+        default=[],
+        dest="versions",
+        help="only content that first appeared in this version",
+    )
+    ask_parser.add_argument(
+        "--agent-weight", type=float, help="score weight for agent docs (default 0.85)"
+    )
 
     args = parser.parse_args()
     # Docs contain characters such as "→" that a Windows code page cannot encode.
@@ -287,19 +307,35 @@ def _index(app: str, store: PageStore, data_dir: Path) -> int:
 
 
 def _ask(args: argparse.Namespace, data_dir: Path) -> int:
-    from doclens.core.retrieval.retriever import Retriever
+    from doclens.core.retrieval.index import SearchFilter
+    from doclens.core.retrieval.retriever import AUDIENCE_WEIGHTS, Retriever
     from doclens.providers.local.bge import BgeReranker
 
-    retriever = Retriever(_chunk_index(data_dir, args.app), BgeReranker(data_dir / "models"))
-    ranked = retriever.retrieve(args.app, args.question, args.candidates, args.top)
+    weights = dict(AUDIENCE_WEIGHTS)
+    if args.agent_weight is not None:
+        weights["agent"] = args.agent_weight
+    where = SearchFilter(tuple(args.versions), tuple(args.audience), tuple(args.area))
+    retriever = Retriever(
+        _chunk_index(data_dir, args.app), BgeReranker(data_dir / "models"), weights
+    )
+    ranked = retriever.retrieve(args.app, args.question, args.candidates, args.top, where)
     if not ranked:
-        print(f"nothing indexed for {args.app}; run: doclens index {args.app}", file=sys.stderr)
+        filtered = " matching the filters" if where.to_qdrant() else ""
+        print(
+            f"nothing indexed for {args.app}{filtered}; run: doclens index {args.app}",
+            file=sys.stderr,
+        )
         return 1
     for position, item in enumerate(ranked, 1):
         chunk = item.chunk
         body = chunk.text.split("\n\n", 1)[-1]
         preview = " ".join(body.split())[:160]
-        print(f"{position}. score {item.rerank_score:.3f}  (hybrid rank {item.hybrid_rank})")
+        tags = " · ".join(t for t in (chunk.audience, chunk.ui_area) if t)
+        weighted = f" -> {item.score:.3f}" if item.score != item.rerank_score else ""
+        print(
+            f"{position}. score {item.rerank_score:.3f}{weighted}  "
+            f"(hybrid rank {item.hybrid_rank}){'  ' + tags if tags else ''}"
+        )
         print(f"   {' > '.join(chunk.breadcrumb)}")
         print(f"   {chunk.source_url}")
         print(f"   {preview}")

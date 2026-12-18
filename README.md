@@ -35,7 +35,7 @@ Then index them and search. The `ml` extra adds PyTorch and the local models
 ```sh
 uv sync --extra ml
 uv run doclens index claude-code      # embeds every chunk into Qdrant
-uv run doclens ask "how do I open settings?"
+uv run doclens ask --app claude-code "how do I open settings?"
 ```
 
 FableCut is read from a local clone of its repository (README, CLAUDE.md, the Studio
@@ -46,8 +46,12 @@ folder holding its `package.json`, or pass `--repo`:
 uv run doclens ingest fablecut        # store one page per docs section
 uv run doclens chunks fablecut        # sizes, audience and UI-area counts
 uv run doclens index fablecut
-uv run doclens ask --app fablecut "how do I export a video?"
+uv run doclens ask "how do I export a video?"
+uv run doclens ask "how do I lock a track?" --area timeline --audience user
 ```
+
+`ask` ranks docs written for users above the agent manual (`--agent-weight` changes
+the 0.85 weight) and can filter by `--area`, `--audience` and `--version`.
 
 The expected-UI registry lists the controls FableCut should have, parsed from the
 same clone, and reports how much of the user documentation it can point at.
