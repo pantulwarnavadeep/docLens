@@ -30,3 +30,10 @@ Newest last. Each entry records the choice and what it costs.
 | 24 | 2 | Skip re-embedding unless a page's hash or the `index_version` (embedder + chunker) changed | Qdrant's own payload is the record of what is indexed, so it cannot drift from a separate table |
 | 25 | 2 | Reranker scores normalised to 0-1 with a sigmoid | Gives Phase 4 a threshold for "not in the docs" |
 | 26 | 2 | Download only the PyTorch weights of bge-m3, not its ONNX copy | Saves 2.3 GB |
+| 27 | 3 | Claude Opus 5.5 at medium effort extracts action maps, with the server-side refusal fallback on | Highest quality at a few cents a page; `--effort` trades cost against care |
+| 28 | 3 | Structured outputs for the shape, then Pydantic validation in code | The API's schema cannot express min lengths, so the code enforces them |
+| 29 | 3 | Reject any action whose menu label or shortcut is not in the page text | Paraphrased labels are lost, but invented ones never reach the cursor |
+| 30 | 3 | If one action in a part fails after the retry, drop the whole part | Loses the good actions in that part, but never ships output that failed validation |
+| 31 | 3 | Split pages over 60,000 characters at H2, H3, blank lines, then lines | Keeps replies small; a table split by lines loses its header in later parts (two pages) |
+| 32 | 3 | Do not cache pages during extraction (optional `cache_document`) | A cache write costs 1.25x, so it only pays if over ~25% of parts need the retry; the system prompt alone is below the cacheable minimum. Phase 4 answers, which reuse a large prefix, will cache |
+| 33 | 3 | Deduplicate actions by task and steps, keeping the one from the first URL | Two pages describing the same task differently both stay |

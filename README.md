@@ -3,8 +3,9 @@
 DocLens learns a software product's official documentation, answers questions
 while you use that product, and points a guide cursor at the right control.
 
-**Status:** Phase 2 (retrieval). It can find the doc passages that answer a
-question, but does not write answers yet.
+**Status:** Phase 3 (UI action maps). It can find the doc passages that answer
+a question and list what to click or type for each documented task, but does
+not write answers yet.
 
 ## Set up
 
@@ -38,7 +39,20 @@ uv run doclens index claude-code      # embeds every chunk into Qdrant
 uv run doclens ask "how do I open settings?"
 ```
 
-Crawling and indexing again only process pages whose content changed. Crawled docs stay in
+To extract UI action maps, Claude needs credentials on this machine: run
+`ant auth login`, or set `ANTHROPIC_API_KEY` in the environment. The key is used
+only by the backend.
+
+```sh
+uv run doclens actions claude-code --sample 20   # try 20 random pages first
+uv run doclens actions claude-code               # then the rest
+uv run doclens manifest claude-code              # writes data/apps/claude-code/
+```
+
+`actions` prints the share of pages whose map passed validation, the token use
+and cost, and ten random actions to spot-check against their pages.
+
+Crawling, indexing and extraction again only process pages whose content changed. Crawled docs stay in
 `data/` for your own use. Do not redistribute them.
 
 ## Checks

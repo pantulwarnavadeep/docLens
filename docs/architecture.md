@@ -37,4 +37,24 @@ the 30 against the question and keeps the best 6.
 The embedder and reranker sit behind the `Embedder` and `Reranker` interfaces in
 `doclens.interfaces`, so cloud models can replace them.
 
+## UI action maps
+
+Claude reads each page (pages over 60,000 characters in parts split at headings)
+and returns JSON in a fixed schema: tasks, each with steps that carry a label,
+a menu path, a shortcut and an element type. Structured outputs constrain the
+shape; the backend still treats the reply as untrusted:
+
+1. It must parse and validate against the `UIAction` schema.
+2. Every menu path label and shortcut must appear in the text Claude was given.
+   A null is allowed; an invented label is not.
+3. A part that fails is retried once with the errors listed; if it fails again,
+   all its actions are dropped and the page is marked invalid.
+
+Maps are stored per page in SQLite with the page's content hash and the model
+used, so only changed pages are extracted again. `doclens manifest` merges them,
+removes duplicate tasks, and writes `manifest.json` (app, domains, version, crawl
+date, summary, nav map) and `ui_actions.json`.
+
+The model sits behind the `JsonGenerator` interface.
+
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
