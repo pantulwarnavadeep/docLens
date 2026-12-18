@@ -4,13 +4,34 @@ Set FABLECUT_REPO to the clone's root folder (the one holding package.json).
 """
 
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from doclens.apps.fablecut import registry as _registry
 from doclens.apps.fablecut.areas import AREA_RULES_VERSION, classify_area
+from doclens.apps.fablecut.server import running
 from doclens.apps.fablecut.sources import APP, load_pages
+from doclens.core.registry import Registry
+from doclens.core.schemas import UIEntry
 from doclens.core.storage.pages import Page
+
+
+@dataclass(frozen=True)
+class RegistrySource:
+    """How to build an app's expected-UI registry and check it live."""
+
+    build: Callable[[Path], Registry]
+    docs: Callable[[Path], tuple[str, list[tuple[str, str]]]]
+    """(what the docs are, [(url, markdown)]) for the coverage report."""
+    defaults: Callable[[], dict[str, str]]
+    """Values for `{name}` placeholders in selectors and labels."""
+    skip: Callable[[UIEntry], str | None]
+    serve: Callable[[Path, Path, int], AbstractContextManager[str]]
+    """Run the app from the repo with a test data folder on a port; yields its URL."""
+    ready_selector: str
+    default_port: int
 
 
 @dataclass(frozen=True)
@@ -24,6 +45,7 @@ class LocalApp:
     classify: Callable[[tuple[str, ...], str], str]
     rules_version: str
     """Part of the index version: a change re-indexes the app's chunks."""
+    registry: RegistrySource | None = None
 
 
 FABLECUT = LocalApp(
@@ -32,4 +54,13 @@ FABLECUT = LocalApp(
     load_pages=load_pages,
     classify=classify_area,
     rules_version=f"areas-{AREA_RULES_VERSION}",
+    registry=RegistrySource(
+        build=_registry.registry_for,
+        docs=_registry.coverage_docs,
+        defaults=_registry.selector_defaults,
+        skip=_registry.live_skip,
+        serve=running,
+        ready_selector="#timelinePanel",
+        default_port=7787,
+    ),
 )

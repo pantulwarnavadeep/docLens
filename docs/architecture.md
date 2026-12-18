@@ -29,6 +29,16 @@ reads the files of the tagged release, splits them into sections and links each 
 to the official docs site or to GitHub at that tag. Each chunk also records its
 source file, its audience (user or agent) and the UI area it covers.
 
+## Expected-UI registry
+
+Parsers read the controls a product should have from its own code: for FableCut,
+`index.html`, the shortcuts dialog, and the menu and Inspector builders in
+`app.js`. Each entry has a selector, label, area, shortcut, a docs link and a
+`destructive` flag from reviewed rules. A coverage report counts how many
+documented tasks name only controls the registry knows. A live check opens the
+running app with Playwright and confirms each selector finds one element with
+the expected accessible name.
+
 ## Retrieval
 
 Each app has its own Qdrant collection. Every chunk is stored with a dense

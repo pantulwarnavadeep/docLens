@@ -1,0 +1,45 @@
+# Controls that FableCut's app.js builds at run time, so no parser finds them in
+# index.html. Reviewed by hand against FableCut v1.24.0.
+#
+# `anchor` is text that must appear in app.js: it gives the entry's source line,
+# and the registry build fails if a new FableCut version drops it.
+# `{track}` in a selector is filled from [defaults].
+
+[defaults]
+track = "V1"
+
+[[control]]
+ui_id = "track:toggle"
+label = "Disable track"
+type = "button"
+area = "timeline"
+description = "Hide the track from preview and export (eye or speaker icon in the track header); \"Enable track\" when hidden"
+selector = '.track-head[data-track="{track}"] .track-toggle'
+anchor = 'class="track-toggle"'
+
+[[control]]
+ui_id = "track:target"
+label = "{track}"
+type = "button"
+area = "timeline"
+description = "Track name in the track header: click to target or untarget the track for edits"
+selector = '.track-head[data-track="{track}"] .track-id'
+anchor = 'class="track-id"'
+
+[[control]]
+ui_id = "track:lock"
+label = "Lock track"
+type = "button"
+area = "timeline"
+description = "Padlock in the track header: nothing on a locked track can be edited or moved"
+selector = '.track-head[data-track="{track}"] .track-lock'
+anchor = 'class="track-lock"'
+
+[[control]]
+ui_id = "track:solo"
+label = "S"
+type = "button"
+area = "timeline"
+description = "Solo track (mute all others)"
+selector = '.track-head[data-track="{track}"] .track-solo'
+anchor = 'class="track-solo'

@@ -19,6 +19,9 @@ from doclens.apps.claude_code.render import browser_renderer
 from doclens.core.ingest.chunk import CHUNKER_VERSION, MAX_TOKENS, MIN_TOKENS, chunk_page
 from doclens.core.ingest.sync import SyncReport, sync_pages
 from doclens.core.interfaces import TokenCounter
+from doclens.core.registry.coverage import coverage
+from doclens.core.registry.live import summary, verify_url
+from doclens.core.registry.report import render, with_docs_refs, write_json
 from doclens.core.schemas import Chunk
 from doclens.core.storage.pages import Page, PageStore
 from doclens.providers.local.tokens import bge_m3_counter
@@ -59,6 +62,17 @@ def main() -> int:
     ingest_parser.add_argument("app", choices=sorted(LOCAL_APPS))
     ingest_parser.add_argument("--repo", type=Path, help="the repo's root folder")
 
+    registry_parser = commands.add_parser(
+        "registry", help="build the expected-UI registry and its coverage report"
+    )
+    with_registry = sorted(name for name, app in LOCAL_APPS.items() if app.registry)
+    registry_parser.add_argument("app", choices=with_registry)
+    registry_parser.add_argument("--repo", type=Path, help="the repo's root folder")
+    registry_parser.add_argument(
+        "--verify", action="store_true", help="also check the entries in the running app"
+    )
+    registry_parser.add_argument("--port", type=int, help="port for the app during --verify")
+
     chunks_parser = commands.add_parser("chunks", help="chunk stored pages and report sizes")
     chunks_parser.add_argument("app", choices=sorted(APPS))
 
@@ -87,6 +101,8 @@ def main() -> int:
             return 1 if report.failed else 0
         if args.command == "ingest":
             return _ingest(args.app, args.repo, store)
+        if args.command == "registry":
+            return _registry(args, args.data_dir)
         if args.command == "index":
             return _index(args.app, store, args.data_dir)
         if args.command == "ask":
@@ -149,11 +165,18 @@ def _load_command(app: str) -> str:
     return f"doclens ingest {app}" if app in LOCAL_APPS else f"doclens crawl {app}"
 
 
-def _ingest(app: str, repo: Path | None, store: PageStore) -> int:
+def _repo_root(app: str, repo: Path | None) -> Path | None:
     config = LOCAL_APPS[app]
     root = repo or (Path(os.environ[config.repo_env]) if os.environ.get(config.repo_env) else None)
     if root is None:
         print(f"set {config.repo_env} in .env, or pass --repo", file=sys.stderr)
+    return root
+
+
+def _ingest(app: str, repo: Path | None, store: PageStore) -> int:
+    config = LOCAL_APPS[app]
+    root = _repo_root(app, repo)
+    if root is None:
         return 1
     try:
         version, pages = config.load_pages(root, None)
@@ -162,6 +185,50 @@ def _ingest(app: str, repo: Path | None, store: PageStore) -> int:
         return 1
     report = sync_pages(store, app, pages)
     _print_sync(version, len(pages), report)
+    return 0
+
+
+def _registry(args: argparse.Namespace, data_dir: Path) -> int:
+    source = LOCAL_APPS[args.app].registry
+    assert source is not None
+    root = _repo_root(args.app, args.repo)
+    if root is None:
+        return 1
+    try:
+        registry = source.build(root)
+        note, docs = source.docs(root)
+    except (OSError, ValueError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    result = coverage(registry.entries, docs)
+    registry = with_docs_refs(registry, result)
+    checks = None
+    if args.verify:
+        port = args.port or source.default_port
+        test_data = data_dir / f"{args.app}-test"
+        try:
+            with source.serve(root, test_data, port) as url:
+                print(f"checking   {url} (data in {test_data})")
+                checks = verify_url(
+                    url, source.ready_selector, registry.entries, source.defaults(), source.skip
+                )
+        except Exception as error:  # the server or the browser failed: report, do not trace
+            print(f"error: live check failed: {error}", file=sys.stderr)
+            return 1
+    out = data_dir / "registry"
+    stem = f"{args.app}-{registry.version}"
+    write_json(registry, out / f"{stem}.json")
+    (out / f"{stem}-report.md").write_text(render(registry, result, note, checks), encoding="utf-8")
+    print(f"version    {registry.version}")
+    print(f"entries    {len(registry.entries)}")
+    print(f"destructive {sum(e.destructive for e in registry.entries)}")
+    print(f"coverage   {result.covered}/{result.tasks} documented tasks ({result.ratio:.0%})")
+    print(f"steps      {result.resolved_refs}/{result.refs} resolved, {result.gestures} gestures")
+    if checks is not None:
+        for status, count in sorted(summary(checks).items()):
+            print(f"  {status:<15} {count}")
+    print(f"wrote      {out / (stem + '.json')}")
+    print(f"           {out / (stem + '-report.md')}")
     return 0
 
 

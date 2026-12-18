@@ -1,0 +1,54 @@
+# Which FableCut controls are destructive. Reviewed by hand; no model decides.
+#
+# A control is destructive when it deletes or overwrites work, or replaces files,
+# even where FableCut can undo it: Auto mode must ask before using one.
+# Patterns are case-insensitive regular expressions, matched against the entry's
+# label and description. A `safe` pattern wins over a `destructive` one.
+
+[[destructive]]
+pattern = '\bdelete\b|\bdel\b'
+reason = "Deletes clips, media, sequences, versions, proxies or transitions (includes ripple delete)"
+
+[[destructive]]
+pattern = '\bremove\b'
+reason = "Removes tracks, clips or items"
+
+[[destructive]]
+pattern = '\bextract\b|\blift\b'
+reason = "Cuts a range out of the timeline"
+
+[[destructive]]
+pattern = '\brestore\b'
+reason = "Restoring a saved version replaces the current project"
+
+[[destructive]]
+pattern = '\bdiscard\b'
+reason = "Throws away unsaved changes"
+
+[[destructive]]
+pattern = '\boverwrite\b|\breplace\b'
+reason = "Overwrites timeline content, an export file or a media file"
+
+[[destructive]]
+pattern = '\breset\b.*\b(property|value|keyframes?)\b'
+reason = "Resetting a property drops its keyframes"
+
+[[destructive]]
+pattern = '\brelink\b'
+reason = "Points media at a different file"
+
+[[safe]]
+pattern = 'favou?rites'
+reason = "Removing a favorite mark loses no work"
+
+[[safe]]
+pattern = '\bsearch\b.*\breplace\b|\bfind\b'
+reason = "Find and search only read"
+
+[[safe]]
+pattern = 'default layout'
+reason = "Restoring the panel layout loses no work"
+
+[[safe]]
+pattern = 'remove from the selection|add / remove a marker'
+reason = "Changes what is selected or toggles a marker"

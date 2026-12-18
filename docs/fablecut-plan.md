@@ -1,6 +1,6 @@
 # Step B: Restructure plan for FableCut
 
-Status: approved 2026-12-18. D0 (restructure) done; D1 waits for approval.
+Status: approved 2026-12-18. D0 and D1 done; D2 (registry) built, waiting for review.
 
 The FableCut clone lives outside this repo at
 `A:\external\FableCut-main\FableCut-main` (version 1.24.0) and is never committed.

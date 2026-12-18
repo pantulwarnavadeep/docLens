@@ -49,6 +49,18 @@ uv run doclens index fablecut
 uv run doclens ask --app fablecut "how do I export a video?"
 ```
 
+The expected-UI registry lists the controls FableCut should have, parsed from the
+same clone, and reports how much of the user documentation it can point at.
+`--verify` starts FableCut on port 7787 with its own data folder (`data/fablecut-test`)
+and checks each control in the running page without clicking anything:
+
+```sh
+uv run playwright install chromium    # once
+uv run doclens registry fablecut --verify
+```
+
+It writes `data/registry/fablecut-<version>.json` and a Markdown report beside it.
+
 Crawling, ingesting and indexing again only process pages whose content changed. Crawled docs stay in
 `data/` for your own use. Do not redistribute them.
 

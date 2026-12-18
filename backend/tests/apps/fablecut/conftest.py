@@ -164,7 +164,60 @@ INDEX_HTML = """\
     </div>
   </div>
 </div>
+<header class="topbar">
+  <button id="btnSearch" title="Search everything (Ctrl/Cmd+K)">Search</button>
+</header>
+<section class="panel timeline-panel" id="timelinePanel">
+  <div class="timeline-toolbar">
+    <button id="btnDelete" title="Delete selected (Del)">🗑</button>
+    <button data-edit-tool="ripple" title="Ripple edit (B) — drag a clip edge"><svg></svg></button>
+    <button data-group="audio">Audio</button>
+    <button data-group="audio" data-tab="music">Music</button>
+    <button><svg></svg></button>
+  </div>
+</section>
+<div class="overlay hidden" id="settingsOverlay">
+  <div class="dialog">
+    <h2>Settings</h2>
+    <label class="settings-row">
+      <input type="checkbox" id="setLink">
+      <span><span class="settings-label">Link selection</span>
+      <span class="settings-hint">A long hint about linking.</span></span>
+    </label>
+    <label for="setLayout">Layout</label>
+    <select id="setLayout"><option>Automatic</option></select>
+  </div>
+</div>
 </body></html>
+"""
+
+APP_JS = """\
+function showTrackCtxMenu(x, y) {
+  const menu = document.createElement("div");
+  menu.className = "ctx-menu";
+  btn.textContent = "Remove track";
+}
+function showClipCtxMenu(x, y, c) {
+  const menu = document.createElement("div");
+  menu.className = "ctx-menu";
+  item(anyEnabled ? "Disable clip" : "Enable clip", "Shift+E", toggleClipsDisabled);
+  item(`Find timeline instances (${uses})`, () => find(c));
+  item(`<span>${name}</span>`, run);
+}
+function showPopover(x, y) {
+  pop.className = "ctx-menu bin-pop";
+}
+function audioSection(c, row) {
+  return `<div class="insp-section"><h3>Audio &amp; gain</h3>
+    ${row("Gain", `<input type="range" data-k="gain" min="-24">`)}
+    ${row("Pan", `<input type="range" min="-1">`)}
+  </div>`;
+}
+const head =
+  `<button type="button" class="track-toggle"></button>` +
+  `<button type="button" class="track-id"></button>` +
+  `<button type="button" class="track-lock"></button>` +
+  `<button type="button" class="track-solo">S</button>`;
 """
 
 PUBLISHED_IDS = {
@@ -184,6 +237,7 @@ def write_repo(root: Path, version: str = "1.24.0") -> Path:
         "CLAUDE.md": MANUAL,
         "CHANGELOG.md": CHANGELOG,
         "index.html": INDEX_HTML,
+        "app.js": APP_JS,
         "docs/docs/build.js": BUILD_JS,
         "docs/docs/studio.md": STUDIO,
     }

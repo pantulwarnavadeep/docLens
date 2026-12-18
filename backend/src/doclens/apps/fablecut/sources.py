@@ -52,7 +52,7 @@ _NOISE = re.compile(r"^\s*(<|\[!\[|!\[)|\]\(docs/i18n/")
 _BOLD_LINE = re.compile(r"^\*\*([^*]+)\*\*\s*$")
 
 
-class SourceError(Exception):
+class SourceError(ValueError):
     pass
 
 

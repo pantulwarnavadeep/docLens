@@ -10,6 +10,7 @@ from doclens.core.schemas.models import (
     Manifest,
     NavNode,
     UIAction,
+    UIEntry,
     UIStep,
 )
 
@@ -23,5 +24,6 @@ __all__ = [
     "Manifest",
     "NavNode",
     "UIAction",
+    "UIEntry",
     "UIStep",
 ]

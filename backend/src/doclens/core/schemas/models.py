@@ -55,6 +55,9 @@ class ElementType(StrEnum):
     DIALOG = "dialog"
     ICON = "icon"
     COMMAND = "command"  # typed rather than clicked, such as "/config"
+    SLIDER = "slider"
+    SHORTCUT = "shortcut"  # a key combination, with no element to click
+    SECTION = "section"  # a collapsible part of a panel, such as an Inspector section
     OTHER = "other"
 
 
@@ -70,6 +73,33 @@ class UIStep(_Model):
 class UIAction(_Sourced):
     task: NonEmptyStr
     steps: Annotated[list[UIStep], Field(min_length=1)]
+
+
+class UIEntry(_Sourced):
+    """One control the product's UI is expected to have, found by a parser.
+
+    An expectation, not a fact: live verification checks it against the running app.
+    `source_url` points at the line that declares the control.
+    """
+
+    ui_id: NonEmptyStr
+    """Stable within an app version, such as "btnExport" or "ctx:clip:lock-clip"."""
+    label: NonEmptyStr
+    """The control's short name, as its accessible name starts."""
+    element_type: ElementType
+    area: NonEmptyStr
+    description: NonEmptyStr | None = None
+    """Tooltip or hint text, when it says more than the label."""
+    menu_path: Annotated[list[NonEmptyStr], Field(min_length=1)] | None = None
+    """How to reach it when it is not on screen, such as ["Right-click a clip", "Lock clip"]."""
+    shortcut: NonEmptyStr | None = None
+    expected_selector: NonEmptyStr | None = None
+    """CSS selector; `{name}` placeholders are filled from the adapter's defaults."""
+    docs_ref: HttpUrl | None = None
+    destructive: bool = False
+    confidence: Annotated[float, Field(ge=0, le=1)]
+    source: NonEmptyStr
+    """Which parser found it."""
 
 
 class NavNode(_Model):
