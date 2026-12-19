@@ -14,7 +14,7 @@ from doclens.core.interfaces import Reranker
 from doclens.core.retrieval.index import ChunkIndex, SearchFilter
 from doclens.core.schemas import Chunk
 
-CANDIDATES = 30
+CANDIDATES = 60
 TOP_K = 6
 AUDIENCE_WEIGHTS: Mapping[str, float] = MappingProxyType({"user": 1.0, "agent": 0.85})
 """A starting point; the D4 evals tune the agent weight. Chunks with no audience weigh 1."""

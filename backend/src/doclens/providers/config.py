@@ -193,8 +193,15 @@ def build_router(
     ledger: UsageLedger,
     env: Mapping[str, str] = os.environ,
     mode: Mode | None = None,
+    only: str | None = None,
 ) -> tuple[Router, list[str]]:
+    """`only` names the one model to use, with no fallback."""
     chain, notes = build_chain(config, job, env, mode)
+    if only is not None:
+        names = [m.name for m in chain]
+        chain = [m for m in chain if m.name == only]
+        if not chain:
+            raise ConfigError(f"model {only!r} is not usable here; usable: {', '.join(names)}")
     if not chain:
         raise ConfigError(
             f"no usable model for {job!r}: " + ("; ".join(notes) or "the chain is empty")

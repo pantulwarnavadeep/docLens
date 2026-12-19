@@ -98,6 +98,14 @@ def test_mentions_needs_short_keys_as_bold_terms():
     assert mentions("Press **[** to trim.", "[")
 
 
+def test_mentions_short_words_as_whole_words():
+    # Found in the D4 run: these answers were right but graded as missing the fact.
+    assert mentions("It leaves a gap on the timeline.", "gap")
+    assert mentions("Save it as a\u202f`.zip`.", "zip")
+    assert not mentions("The gaps close.", "gap")
+    assert mentions("Right\u2011click the track name.", "right-click")
+
+
 # --- engine ----------------------------------------------------------------
 
 

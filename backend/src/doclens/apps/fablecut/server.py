@@ -6,11 +6,12 @@ are never touched. It is stopped when the block ends.
 """
 
 import os
+import re
 import shutil
 import socket
 import subprocess
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -18,9 +19,16 @@ import httpx
 
 from doclens.apps.fablecut.sources import open_repo
 
+_SECRET = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL", re.IGNORECASE)
+
 
 class ServerError(Exception):
     pass
+
+
+def without_secrets(env: Mapping[str, str]) -> dict[str, str]:
+    """`env` minus anything named like a credential: the app must not see our API keys."""
+    return {k: v for k, v in env.items() if not _SECRET.search(k)}
 
 
 @contextmanager
@@ -34,7 +42,7 @@ def running(root: Path, data_dir: Path, port: int, timeout: float = 30.0) -> Ite
         raise ServerError(f"port {port} is already in use; pass another with --port")
     data_dir.mkdir(parents=True, exist_ok=True)
     env = {
-        **os.environ,
+        **without_secrets(os.environ),
         "PORT": str(port),
         "HOST": "127.0.0.1",
         "FABLECUT_DATA_DIR": str(data_dir),

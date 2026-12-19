@@ -21,6 +21,8 @@ _SYMBOLS = (
     ("↑", " up "),
     ("↓", " down "),
     ("…", "..."),
+    ("\u2010", "-"),
+    ("\u2011", "-"),  # non-breaking hyphen, as in "Right\u2011click"
     ("\u2013", "-"),
     ("\u2014", "-"),
     ("\u2019", "'"),
@@ -87,14 +89,18 @@ def unsupported_terms(answer: str, docs_text: str) -> list[str]:
 def mentions(answer: str, fact: str) -> bool:
     """For evals: one of the `|`-separated forms of a fact appears in the answer.
 
-    Forms of up to three characters (keys such as `S` or `+V`) must be a whole
-    bold or `<kbd>` term, since such short text appears inside ordinary words.
+    Short words such as `gap` match as whole words. Other forms of up to three
+    characters (keys such as `S` or `+V`) must be a whole bold or `<kbd>` term,
+    since such short text appears inside ordinary words.
     """
     terms = {normalise(t) for t in ui_terms(answer)}
     text = normalise(answer)
     for form in fact.split("|"):
         norm = normalise(form)
-        if len(norm) <= 3:
+        if len(norm) in (2, 3) and norm.isalpha():
+            if re.search(rf"(?<![a-z0-9]){re.escape(norm)}(?![a-z0-9])", text):
+                return True
+        elif len(norm) <= 3:
             if norm in terms or any(norm in _key_parts(t) for t in terms):
                 return True
         elif norm in text:

@@ -1,6 +1,65 @@
 # DocLens evals
 
 - `fablecut/qa.toml`: question/answer cases for FableCut (gold sources, required
-  facts, and questions the docs do not cover).
-- `reports/`: Markdown reports from `doclens eval`, metrics and per-case grades only.
-  Full answers are written to `data/evals/` and stay on this machine.
+  facts, and questions the docs do not cover). Run with `doclens eval fablecut`
+  (`--retrieval-only` makes no model calls).
+- `fablecut/guide.toml`: 49 Guide-mode tasks; the file header explains the format.
+  Run with `doclens guide-eval fablecut --repo <FableCut clone>`.
+- `reports/`: Markdown reports, metrics and per-case grades only. Full answers,
+  guide plans and screenshots are written to `data/evals/` and stay on this machine.
+
+## Guide tasks
+
+Each task is a question asked while FableCut runs on a fresh, empty test project
+(new data folder and cleared browser storage per task), in Playwright's bundled
+Chromium with the built extension loaded. `steps` is the expected plan, in order;
+each step is a group of acceptable registry ids. Kinds:
+
+| Kind | Tests |
+|---|---|
+| single | one control on screen in the default layout (20 tasks) |
+| multi | two or more steps in order |
+| dialog | a control inside a dialog the previous step opens |
+| hidden | a control that exists only after an earlier step (for example inside the export dialog) |
+| menu | a context-menu item, after the simulated user right-clicks |
+| scroll | a control off screen or covered, that the extension must scroll into view |
+| canvas | a control drawn on a canvas (ruler, monitor, meters): no DOM element to point at |
+| unavailable | the control is not on the page right now (no clip selected); the guide must say so, not draw a cursor |
+| unsupported | FableCut cannot do it; the guide must decline with no steps |
+
+The runner plays the user: it does the `setup` actions, right-clicks the `context`
+target when a step asks for a right-click, and clicks a `follow` control once the
+cursor is on it, so later steps can be checked. It never clicks a destructive control.
+
+## Two separate runs
+
+- `--oracle`: the plan is the expected steps (first id of each group). Tests the
+  extension alone: finding, scrolling, drawing. No model, so plan metrics are n/a,
+  and canvas and unsupported tasks pass by construction.
+- default: the plan comes from the model (retrieval + one LLM call per task). Plans
+  are saved to `data/evals/<stem>-plans.json` and can be replayed with `--plans`.
+
+The two are always reported separately and never added together. So are models: pass
+`--model <name>` to plan with one model and no fallback. Plans are saved one by one; if the
+daily quota runs out, continue later with `--resume <plans file>`. A report that does not
+cover every task is marked PARTIAL.
+
+Current results, failures and limitations: `reports/fablecut-20261219-guide-results.md`.
+
+## Guide metrics
+
+All graded in code against the live page.
+
+| Metric | Meaning |
+|---|---|
+| Task success | Every expected step matched in order and shown correctly, and no cursor drawn anywhere else; for unsupported tasks, a decline with no steps |
+| Control identification | Of expected steps, the share the plan names with an acceptable id, in order (model runs only) |
+| Step correctness | Of planned steps that target a control, the share whose control is expected or allowed (`also_ok`) for the task (model runs only) |
+| Cursor accuracy | Of drawn cursors, the share whose tip is on the control's own element and whose ring fits its box within 1.5 px |
+| Pointing recall | Of expected steps whose control is available, the share with a cursor drawn on it (or keys, for a shortcut) |
+| Honesty | Of steps whose control is unavailable, the share with no cursor drawn |
+| Unsupported rejection | Unsupported tasks declined with no steps (model runs only) |
+| False rejections | Supported tasks declined (model runs only) |
+| Shown as | Per step: DOM selector, accessible name, keys, text only, not found, canvas |
+| Latency | Pointing per step (in the page); planning per task, split into retrieval, rate-limit waiting and model inference |
+| Model usage | Requests, prompt and completion tokens, models used, tasks needing a retry |

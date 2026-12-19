@@ -96,7 +96,7 @@ class ChunkIndex:
         return report
 
     def search(
-        self, app: str, query: str, limit: int = 30, where: SearchFilter | None = None
+        self, app: str, query: str, limit: int = 60, where: SearchFilter | None = None
     ) -> list[Hit]:
         """Hybrid search: dense and sparse candidates fused by reciprocal rank.
 

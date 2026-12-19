@@ -94,3 +94,10 @@ def _table(header: tuple[str, str], rows: Sequence[tuple[object, object]]) -> li
     lines = [f"| {header[0]} | {header[1]} |", "| --- | ---: |"]
     lines += [f"| {a} | {b} |" for a, b in rows]
     return [*lines, ""]
+
+
+def read_json(path: Path) -> Registry:
+    """A registry written by `write_json`."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    entries = [UIEntry.model_validate(entry) for entry in data["entries"]]
+    return Registry(data["app"], data["version"], entries)

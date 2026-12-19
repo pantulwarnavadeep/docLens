@@ -83,6 +83,33 @@ Models are tried in the order set in `backend/src/doclens/providers/models.toml`
 (Groq first). Paid models are never used unless `allow_paid = true` is set there.
 Only the question and doc excerpts are sent to a cloud model.
 
+## Guide mode
+
+Guide mode answers in a side panel next to FableCut and moves a fake cursor to
+each control the answer uses. It only points; it never clicks, types or changes
+the project. FableCut itself is not modified: the cursor is an overlay the
+extension draws over the page.
+
+1. Build the registry once: `uv run doclens registry fablecut` (in `backend/`).
+2. Start the local API: `uv run --extra ml doclens serve`. It listens on
+   127.0.0.1:8765 only and needs a token; print it with
+   `uv run doclens serve --show-token`.
+3. Build the extension (Chrome or Edge): in `extension/`, run `npm ci` and
+   `npm run build`, then load `extension/.output/chrome-mv3` as an unpacked
+   extension (`chrome://extensions`, Developer mode, Load unpacked).
+4. Open FableCut (`http://localhost:7777`), click the DocLens icon, paste the
+   token in Settings, and ask.
+
+From the terminal, `uv run --extra ml doclens guide "how do I lock a track?"`
+prints the same steps and the controls they point at.
+
+The 20 scripted guide tasks run in a real browser with the extension loaded:
+
+```sh
+uv run doclens guide-eval fablecut --oracle   # the extension alone: expected controls, no model
+uv run --extra ml doclens guide-eval fablecut # model plans, then the live run
+```
+
 Crawling, ingesting and indexing again only process pages whose content changed. Crawled docs stay in
 `data/` for your own use. Do not redistribute them.
 
@@ -96,14 +123,22 @@ uv run ruff format --check .
 uv run pytest
 ```
 
+and these in `extension/`:
+
+```sh
+npm ci
+npm run compile
+npm run build
+```
+
 ## Layout
 
 | Folder | Contents |
 |---|---|
 | `backend/` | Ingestion, retrieval, answers and the API: `core/`, `providers/`, `apps/` (see [architecture](docs/architecture.md#code-layout)) |
-| `extension/` | Browser extension (Phase 6) |
+| `extension/` | Chrome and Edge extension: side panel, element finder and fake cursor (WXT + React) |
 | `overlay/` | Desktop overlay (Phase 9) |
-| `evals/` | Question sets and reports (Phase 4) |
+| `evals/` | Question sets, guide tasks and reports |
 | `data/` | Local crawls and packs, never committed |
 
 Decisions and their trade-offs are in [DECISIONS.md](DECISIONS.md).

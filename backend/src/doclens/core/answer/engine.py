@@ -14,20 +14,20 @@ Only the question and public doc text go to the model.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Literal, Protocol
+from typing import Literal, Protocol, TypeVar
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from doclens.core.answer.terms import supported, ui_terms
 from doclens.core.interfaces import ChatMessage, JsonSchema
 from doclens.core.llm.jsontext import NotJson, parse_object
-from doclens.core.llm.router import Attempt, RoutedResult
+from doclens.core.llm.router import AllModelsFailed, Attempt, RoutedResult
 from doclens.core.retrieval.index import SearchFilter
-from doclens.core.retrieval.retriever import RankedChunk
+from doclens.core.retrieval.retriever import CANDIDATES, RankedChunk
 
-MIN_SCORE = 0.05
+MIN_SCORE = 0.02
 """Below this best reranker score the docs are taken not to cover the question. D4 evals tune it."""
 MAX_TOKENS = 2000
 """Room for the reasoning some models do before answering, plus the answer."""
@@ -114,6 +114,17 @@ class Answer:
     model: str | None = None
     tries: int = 0
     attempts: list[Attempt] = field(default_factory=list)
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    waited: float = 0.0
+    """Seconds the model router spent pacing or waiting out rate limits."""
+    inference: float = 0.0
+    """Seconds inside model calls."""
+
+    @property
+    def requests(self) -> int:
+        """Requests sent to a model, failed ones included; skipped models are not counted."""
+        return sum(not a.outcome.startswith("skipped") for a in self.attempts)
 
     @property
     def grounded(self) -> bool:
@@ -122,6 +133,9 @@ class Answer:
     @property
     def cited(self) -> list[RankedChunk]:
         return [self.sources[n - 1] for n in self.citations]
+
+
+A = TypeVar("A", bound=Answer)
 
 
 def excerpts(ranked: Sequence[RankedChunk]) -> str:
@@ -141,7 +155,7 @@ class AnswerEngine:
         app_title: str,
         *,
         top_k: int = 6,
-        candidates: int = 30,
+        candidates: int = CANDIDATES,
         min_score: float = MIN_SCORE,
         max_tokens: int = MAX_TOKENS,
     ) -> None:
@@ -171,13 +185,36 @@ class AnswerEngine:
             ChatMessage("system", SYSTEM.format(app=self.app_title)),
             ChatMessage("user", f"Excerpts:\n\n{excerpts(ranked)}\n\nQuestion: {question}"),
         ]
+        return self._run(messages, ANSWER_SCHEMA, lambda raw: self._check(question, ranked, raw))
+
+    def _run(
+        self,
+        messages: list[ChatMessage],
+        schema: JsonSchema,
+        check: Callable[[str], tuple[A, list[str]]],
+    ) -> A:
+        """Ask, check in code, and on problems ask once more with the problems listed."""
         attempts: list[Attempt] = []
-        answer: Answer | None = None
+        answer: A | None = None
+        prompt = completion = 0
+        waited = inference = 0.0
         for tries in (1, 2):
-            routed = self.chat.generate(messages, ANSWER_SCHEMA, self.max_tokens)
+            try:
+                routed = self.chat.generate(messages, schema, self.max_tokens)
+            except AllModelsFailed as error:  # count the first try too
+                error.attempts = [*attempts, *error.attempts]
+                error.waited += waited
+                error.inference += inference
+                raise
             attempts.extend(routed.attempts)
-            answer, problems = self._check(question, ranked, routed.result.text)
+            prompt += routed.result.usage.prompt_tokens
+            completion += routed.result.usage.completion_tokens
+            waited += routed.waited
+            inference += routed.inference
+            answer, problems = check(routed.result.text)
             answer.model, answer.tries, answer.attempts = routed.model, tries, attempts
+            answer.prompt_tokens, answer.completion_tokens = prompt, completion
+            answer.waited, answer.inference = waited, inference
             if not problems:
                 return answer
             messages = [
@@ -200,36 +237,56 @@ class AnswerEngine:
         try:
             payload = _Payload.model_validate(parse_object(raw))
         except (NotJson, ValidationError) as error:
-            first = str(error).splitlines()[0]
-            failed = Answer(question, "failed", "", ranked, reason=first)
-            return failed, [f"the reply was not a JSON object with the required fields ({first})"]
-        text = payload.answer.strip()
-        if not payload.answerable:
-            return Answer(question, "not_in_docs", text, ranked, reason="model: not in docs"), []
-        problems: list[str] = []
-        numbers = set(payload.citations) | {int(n) for n in _MARKER.findall(text)}
-        invalid = sorted(n for n in numbers if not 1 <= n <= len(ranked))
-        citations = sorted(numbers - set(invalid))
-        if invalid:
-            problems.append(f"citations {invalid} do not match any excerpt (1-{len(ranked)})")
-        if not citations:
-            problems.append("an answer must cite at least one excerpt")
-        cited_text = "\n".join(ranked[n - 1].chunk.text for n in citations)
-        all_text = "\n".join(item.chunk.text for item in ranked)
-        unsupported, miscited = [], []
-        for term in ui_terms(text):
-            if supported(term, cited_text):
-                continue
-            (miscited if supported(term, all_text) else unsupported).append(term)
-        if unsupported:
-            problems.append(
-                "these bold terms appear in no excerpt; remove them or use the excerpts' "
-                f"own wording: {', '.join(unsupported)}"
-            )
-        if miscited:
-            problems.append(
-                f"these bold terms are not in the excerpts you cited: {', '.join(miscited)}; "
-                "cite the excerpt that contains each one"
-            )
-        answer = Answer(question, "answered", text, ranked, citations, unsupported, miscited)
-        return answer, problems
+            return parse_failure(question, ranked, error)
+        return check_answer(question, ranked, payload.answerable, payload.answer, payload.citations)
+
+
+def parse_failure(
+    question: str, ranked: list[RankedChunk], error: Exception
+) -> tuple[Answer, list[str]]:
+    first = str(error).splitlines()[0]
+    failed = Answer(question, "failed", "", ranked, reason=first)
+    return failed, [f"the reply was not a JSON object with the required fields ({first})"]
+
+
+def check_answer(
+    question: str,
+    ranked: list[RankedChunk],
+    answerable: bool,
+    text: str,
+    given: list[int],
+    extra_text: str = "",
+) -> tuple[Answer, list[str]]:
+    """Check citations and bold UI terms. `extra_text` is more model text to check, such
+    as guide steps; their citations must be in `given`."""
+    text = text.strip()
+    if not answerable:
+        return Answer(question, "not_in_docs", text, ranked, reason="model: not in docs"), []
+    problems: list[str] = []
+    checked = f"{text}\n{extra_text}"
+    numbers = set(given) | {int(n) for n in _MARKER.findall(checked)}
+    invalid = sorted(n for n in numbers if not 1 <= n <= len(ranked))
+    citations = sorted(numbers - set(invalid))
+    if invalid:
+        problems.append(f"citations {invalid} do not match any excerpt (1-{len(ranked)})")
+    if not citations:
+        problems.append("an answer must cite at least one excerpt")
+    cited_text = "\n".join(ranked[n - 1].chunk.text for n in citations)
+    all_text = "\n".join(item.chunk.text for item in ranked)
+    unsupported, miscited = [], []
+    for term in ui_terms(checked):
+        if supported(term, cited_text):
+            continue
+        (miscited if supported(term, all_text) else unsupported).append(term)
+    if unsupported:
+        problems.append(
+            "these bold terms appear in no excerpt; remove them or use the excerpts' "
+            f"own wording: {', '.join(unsupported)}"
+        )
+    if miscited:
+        problems.append(
+            f"these bold terms are not in the excerpts you cited: {', '.join(miscited)}; "
+            "cite the excerpt that contains each one"
+        )
+    answer = Answer(question, "answered", text, ranked, citations, unsupported, miscited)
+    return answer, problems

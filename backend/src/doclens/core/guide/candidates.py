@@ -1,0 +1,136 @@
+"""Pick the registry controls that a guide step for one question may point at.
+
+The registry has a few hundred controls: too many to list in every prompt. The
+model is shown, and its JSON schema allows, only the best few dozen for the
+question. Scoring is plain word overlap, so it is cheap and predictable:
+
+- words of the question found in a control's label count most, then words found
+  in its description or menu path;
+- a control whose label or shortcut appears in the retrieved excerpts gets a
+  bonus, so the controls the docs talk about are kept even when the question
+  uses other words.
+"""
+
+import re
+from collections.abc import Iterable, Mapping, Sequence
+
+from doclens.core.answer.terms import normalise
+from doclens.core.schemas import UIEntry
+
+LIMIT = 40
+
+_STOP = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "can",
+        "do",
+        "does",
+        "for",
+        "from",
+        "get",
+        "how",
+        "i",
+        "if",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "me",
+        "my",
+        "of",
+        "on",
+        "or",
+        "so",
+        "that",
+        "the",
+        "then",
+        "this",
+        "to",
+        "up",
+        "use",
+        "using",
+        "want",
+        "what",
+        "when",
+        "where",
+        "which",
+        "with",
+        "without",
+        "you",
+        "your",
+    ]
+)
+_WORD = re.compile(r"[a-z0-9]+")
+_PLACEHOLDER = re.compile(r"\{(\w+)\}")
+_SKIP_PATH = frozenset({"keyboard shortcuts", "inspector"})
+
+
+def fill(text: str, defaults: Mapping[str, str]) -> str:
+    """Replace `{name}` placeholders with the adapter's defaults; unknown names stay."""
+    return _PLACEHOLDER.sub(lambda m: defaults.get(m.group(1), m.group(0)), text)
+
+
+def _stem(word: str) -> str:
+    for suffix in ("ing", "ed", "s"):
+        if len(word) > len(suffix) + 2 and word.endswith(suffix):
+            return word[: -len(suffix)]
+    return word
+
+
+def words(text: str) -> set[str]:
+    """Content words of `text`, lower-case and crudely stemmed; single letters dropped."""
+    return {
+        _stem(word)
+        for word in _WORD.findall(normalise(text))
+        if len(word) > 1 and word not in _STOP
+    }
+
+
+def _label_phrase(label: str) -> str:
+    return " ".join(_WORD.findall(normalise(label)))
+
+
+def score(entry: UIEntry, question: set[str], excerpts: str, raw_excerpts: str = "") -> float:
+    """`excerpts` is the excerpt text reduced to words; `raw_excerpts` keeps key symbols."""
+    label = words(entry.label)
+    path = [p for p in entry.menu_path or [] if p.lower() not in _SKIP_PATH]
+    other = words(" ".join([entry.description or "", *path])) - label
+    total = 3.0 * len(label & question) + 1.0 * len(other & question)
+    phrase = _label_phrase(entry.label)
+    if len(phrase) >= 3 and re.search(rf"\b{re.escape(phrase)}\b", excerpts):
+        total += 2.0
+    if entry.shortcut and len(entry.shortcut) >= 3 and normalise(entry.shortcut) in raw_excerpts:
+        total += 1.0
+    if total and entry.expected_selector:
+        total += 0.5  # a control the cursor can point at beats a text-only one
+    return total
+
+
+def candidates(
+    entries: Sequence[UIEntry],
+    question: str,
+    excerpt_texts: Iterable[str],
+    defaults: Mapping[str, str] | None = None,
+    limit: int = LIMIT,
+) -> list[UIEntry]:
+    """The best-scoring controls for the question, best first; ties keep registry order."""
+    defaults = defaults or {}
+    asked = words(question)
+    raw = normalise("\n".join(excerpt_texts))
+    excerpts = " ".join(_WORD.findall(raw))
+    scored = []
+    for position, entry in enumerate(entries):
+        filled = entry.model_copy(update={"label": fill(entry.label, defaults)})
+        value = score(filled, asked, excerpts, raw)
+        if value > 0:
+            scored.append((-value, position, entry))
+    scored.sort(key=lambda item: (item[0], item[1]))
+    return [entry for _, _, entry in scored[:limit]]

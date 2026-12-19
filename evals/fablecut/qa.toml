@@ -234,7 +234,7 @@ facts = ["silence"]
 id = "audio-hold"
 question = "What does Audio Hold do?"
 gold = ["FableCut README > Features > Editing"]
-facts = ["one frame"]
+facts = ["one frame|single frame"]  # the changelog says "a single frame"
 
 # --- Transcript and captions -----------------------------------------------
 

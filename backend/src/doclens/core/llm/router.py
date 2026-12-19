@@ -27,8 +27,9 @@ from doclens.core.llm.ledger import UsageLedger
 log = logging.getLogger(__name__)
 
 WINDOW = 60.0
-CHARS_PER_TOKEN = 3.0
-"""Conservative: real text runs nearer 4 characters a token, so pacing errs early."""
+CHARS_PER_TOKEN = 3.3
+"""A little under the 3.57 measured on the largest FableCut guide prompt, so pacing errs
+early. At 3.0, 11 of 49 guide questions looked too big for 8,000 TPM and were never sent."""
 
 
 @dataclass(frozen=True)
@@ -51,13 +52,27 @@ class RoutedResult:
     model: str
     """The config name of the model that answered."""
     attempts: list[Attempt]
+    waited: float = 0.0
+    """Seconds spent pacing, waiting out rate limits and backing off."""
+    inference: float = 0.0
+    """Seconds inside model calls, failed ones included; no waiting."""
 
 
 class AllModelsFailed(ProviderError):
-    def __init__(self, attempts: list[Attempt]):
+    def __init__(
+        self,
+        attempts: list[Attempt],
+        waited: float = 0.0,
+        inference: float = 0.0,
+        quota_spent: bool = False,
+    ):
         summary = "; ".join(f"{a.model}: {a.outcome}" for a in attempts) or "no models"
         super().__init__(f"every model in the chain failed ({summary})")
         self.attempts = attempts
+        self.waited = waited
+        self.inference = inference
+        self.quota_spent = quota_spent
+        """A model was out of its daily quota, so trying again tomorrow may work."""
 
 
 @dataclass
@@ -99,15 +114,28 @@ class Router:
     ) -> RoutedResult:
         attempts: list[Attempt] = []
         estimate = sum(len(m.content) for m in messages) / CHARS_PER_TOKEN + max_tokens
+        waited = inference = 0.0
+        quota_spent = False
+
+        def wait(seconds: float) -> None:
+            nonlocal waited
+            waited += seconds
+            self._sleep(seconds)
+
         for model in self.chain:
             skip = self._skip_reason(model, estimate)
             if skip:
                 attempts.append(Attempt(model.name, f"skipped: {skip}"))
+                quota_spent = quota_spent or skip.startswith("daily")
                 continue
             for retry in range(self.max_retries + 1):
-                self._pace(model.name, estimate)
+                waited += self._pace(model.name, estimate)
+                started = self._clock()
                 try:
-                    result = model.generate(messages, schema, max_tokens)
+                    try:
+                        result = model.generate(messages, schema, max_tokens)
+                    finally:
+                        inference += self._clock() - started
                 except Unavailable as error:
                     attempts.append(Attempt(model.name, f"unavailable: {error}"))
                     break
@@ -116,24 +144,25 @@ class Router:
                     attempts.append(Attempt(model.name, f"rate limited: {error}"))
                     if error.exhausted:
                         self._windows[model.name].exhausted = True
+                        quota_spent = True
                         break
-                    wait = error.retry_after or self.backoff * 2**retry
-                    if wait > self.max_wait or retry == self.max_retries:
+                    wait_for = error.retry_after or self.backoff * 2**retry
+                    if wait_for > self.max_wait or retry == self.max_retries:
                         break
-                    log.info("%s rate limited; waiting %.1f s", model.name, wait)
-                    self._sleep(wait)
+                    log.info("%s rate limited; waiting %.1f s", model.name, wait_for)
+                    wait(wait_for)
                     continue
                 except ProviderError as error:
                     self._count(model.name, int(estimate), 0)
                     attempts.append(Attempt(model.name, f"error: {error}"))
                     if not error.retryable or retry == self.max_retries:
                         break
-                    self._sleep(self.backoff * 2**retry)
+                    wait(self.backoff * 2**retry)
                     continue
                 self._count(model.name, result.usage.prompt_tokens, result.usage.completion_tokens)
                 attempts.append(Attempt(model.name, "ok"))
-                return RoutedResult(result, model.name, attempts)
-        raise AllModelsFailed(attempts)
+                return RoutedResult(result, model.name, attempts, waited, inference)
+        raise AllModelsFailed(attempts, waited, inference, quota_spent)
 
     def _skip_reason(self, model: ChatModel, estimate: float) -> str | None:
         if model.capabilities.paid and not self.allow_paid:
@@ -147,10 +176,12 @@ class Router:
             return f"request of about {int(estimate)} tokens is over its {limits.tpm} TPM"
         return None
 
-    def _pace(self, name: str, estimate: float) -> None:
-        """Sleep until one more request of this size fits in the last minute's budget."""
+    def _pace(self, name: str, estimate: float) -> float:
+        """Sleep until one more request of this size fits in the last minute's budget;
+        return the seconds slept."""
         limits = self.limits.get(name, Limits())
         calls = self._windows[name].calls
+        slept = 0.0
         while True:
             now = self._clock()
             while calls and now - calls[0][0] >= WINDOW:
@@ -159,10 +190,11 @@ class Router:
             used = sum(tokens for _, tokens in calls)
             over_tpm = limits.tpm is not None and calls and used + estimate > limits.tpm
             if not (over_rpm or over_tpm):
-                return
+                return slept
             wait = WINDOW - (now - calls[0][0]) + 0.05
             log.info("%s: pacing %.1f s to stay under its per-minute limits", name, wait)
             self._sleep(wait)
+            slept += wait
 
     def _count(self, name: str, prompt_tokens: int, completion_tokens: int) -> None:
         self._windows[name].calls.append((self._clock(), prompt_tokens + completion_tokens))

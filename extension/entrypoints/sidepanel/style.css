@@ -1,0 +1,111 @@
+:root {
+  color-scheme: light dark;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+body {
+  margin: 0;
+}
+main {
+  padding: 12px;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+h1 {
+  font-size: 16px;
+  margin: 0 0 10px;
+}
+form.ask,
+form.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+form.settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+textarea,
+input {
+  font: inherit;
+  padding: 6px;
+  border-radius: 6px;
+  border: 1px solid #9ca3af;
+}
+button {
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #9ca3af;
+  cursor: pointer;
+}
+button[type='submit'] {
+  background: #2563eb;
+  color: #fff;
+  border-color: #2563eb;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.link {
+  border: none;
+  background: none;
+  color: #2563eb;
+  padding: 0;
+}
+.answer p {
+  margin: 4px 0;
+}
+.steps {
+  padding-left: 20px;
+}
+.steps li {
+  margin: 6px 0;
+}
+.steps li.current {
+  outline: 2px solid #2563eb;
+  border-radius: 6px;
+}
+button.step {
+  border: none;
+  background: none;
+  padding: 2px 4px;
+  text-align: left;
+  width: 100%;
+}
+.status,
+.danger {
+  display: block;
+  font-size: 12px;
+  padding: 0 4px;
+}
+.danger {
+  color: #dc2626;
+}
+.status {
+  color: #6b7280;
+}
+.nav {
+  display: flex;
+  gap: 6px;
+}
+.sources {
+  padding-left: 16px;
+  font-size: 12px;
+}
+.error {
+  color: #dc2626;
+}
+.warn {
+  color: #b45309;
+}
+.muted,
+.meta,
+.note {
+  color: #6b7280;
+  font-size: 12px;
+}

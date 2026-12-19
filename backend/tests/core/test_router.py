@@ -178,6 +178,12 @@ def test_request_larger_than_tpm_is_skipped():
     assert "over its 500 TPM" in routed.attempts[0].outcome
 
 
+def test_largest_real_guide_prompt_fits_the_free_tpm():
+    # 20,405 characters were 5,723 tokens on Groq; with the 1,500 reply cap that fits 8,000.
+    r, _ = router([FakeModel("a", ["ok"])], {"a": Limits(tpm=8000)})
+    assert r.generate([ChatMessage("user", "x" * 20_405)], max_tokens=1500).model == "a"
+
+
 def test_all_failed_lists_every_attempt():
     a = FakeModel("a", [Unavailable("a: no key")])
     b = FakeModel("b", [ProviderError("b: 400")])
@@ -186,6 +192,33 @@ def test_all_failed_lists_every_attempt():
         r.generate(MESSAGES)
     assert [x.model for x in info.value.attempts] == ["a", "b"]
     assert "a: no key" in str(info.value)
+
+
+def test_inference_time_excludes_pacing_and_back_off():
+    a = FakeModel("a", [Retryable("503"), "ok"])
+    r, time = router([a], backoff=2.0)
+    real = a.generate
+
+    def slow(*args, **kwargs):
+        time.now += 3.0
+        return real(*args, **kwargs)
+
+    a.generate = slow
+    routed = r.generate(MESSAGES)
+    assert routed.inference == 6.0 and routed.waited == 2.0
+
+
+def test_spent_daily_quota_is_told_apart_from_a_failure():
+    spent = FakeModel("a", [RateLimited("429 tokens per day", None, True)])
+    r, _ = router([spent])
+    for _ in range(2):  # the 429 itself, then the skip
+        with pytest.raises(AllModelsFailed) as info:
+            r.generate(MESSAGES)
+        assert info.value.quota_spent
+    r, _ = router([FakeModel("a", [ProviderError("400")])])
+    with pytest.raises(AllModelsFailed) as info:
+        r.generate(MESSAGES)
+    assert not info.value.quota_spent
 
 
 def test_failed_requests_count_towards_the_daily_total():

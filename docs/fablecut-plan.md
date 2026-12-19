@@ -1,6 +1,6 @@
 # Step B: Restructure plan for FableCut
 
-Status: approved 2026-12-18. D0-D3 done; D4 (answers and evals) built, eval set waiting for review.
+Status: approved 2026-12-18. D0-D4 done; D5 (Guide mode) built; extension evaluated on all 49 tasks, model plans only partly (120B 11, 20B 28: daily quota), waiting for review. D6 (Auto mode) not started.
 
 The FableCut clone lives outside this repo at
 `A:\external\FableCut-main\FableCut-main` (version 1.24.0) and is never committed.
@@ -197,3 +197,12 @@ cloud models receive UI state and question text only.
 | D5 Guide mode | 20 scripted tasks; step success, grounding accuracy, wrong-click rate, DOM vs canvas |
 | D6 Auto mode | Tests prove unconfirmed destructive steps are blocked |
 | D7 Hardening | Version tags, CI re-index on change, evals in CI, README |
+
+### Retrieval follow-ups (not started)
+
+- **Held-out evaluation.** Write new questions without looking at retrieval results, freeze
+  them, then compare the 30 and 60 pools and the 0.02 score cutoff once. Both settings were
+  chosen on the current 68 questions, so those cannot show that they generalise.
+- **Adaptive pool.** Start with 30 candidates and widen to 60 only when confidence is low,
+  to save rerank time. The trigger must be chosen on the current set and checked on the
+  held-out one: the snapping miss scored 0.042 with 30 candidates and 0.275 with 60.

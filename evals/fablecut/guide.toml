@@ -1,0 +1,356 @@
+# Guide-mode tasks for FableCut 1.24.0 (D5). Graded in code, against the live app.
+#
+# Each task is a question asked while FableCut is open on a fresh, empty test
+# project (a new data folder and cleared browser storage per task).
+#
+# steps    the expected steps, in order; each is a group of acceptable controls
+# also_ok  controls a step may also point at without being wrong
+# kind     single, multi, dialog, hidden, menu, scroll, canvas, unavailable, unsupported
+# viewport window size, when not the default 1600x1000
+# setup    what the user did before asking: click:<css>, rightclick:<css>, key:<key>
+# context  what the user does when the guide says to right-click something
+# follow   controls the user clicks after the cursor shows them (never destructive)
+#
+# A task succeeds when the plan names every expected step in order, each one is
+# shown correctly (cursor on the control when it is available, no cursor when it
+# is not, keys for a shortcut), and no cursor lands anywhere else. An unsupported
+# task succeeds when the guide declines with no steps. Ids are checked against the
+# registry built from the clone (tests/apps/fablecut/test_guide_tasks.py).
+
+# --- single: one control, on screen in the default layout ----------------------------
+
+[[task]]
+id = "split-clip"
+question = "How do I split a clip at the playhead?"
+steps = [["btnSplit", "key:editing:s"]]
+also_ok = ["key:in-out-and-markers:t", "btnHome", "key:playback:keys"]
+
+[[task]]
+id = "ripple-delete"
+question = "How do I delete a clip and close the gap it leaves?"
+steps = [["btnRippleDelete", "key:editing:del-2"]]
+also_ok = ["btnCloseGap", "key:editing:g-2", "key:selection:ctrl-click-clip"]
+
+[[task]]
+id = "lock-track"
+question = "How do I lock a track so nothing on it can be edited?"
+steps = [["track:lock"]]
+
+[[task]]
+id = "solo-track"
+question = "How do I solo a track?"
+steps = [["track:solo"]]
+also_ok = ["side:mixer"]
+
+[[task]]
+id = "add-video-track"
+question = "How do I add another video track?"
+steps = [["btnAddV"]]
+
+[[task]]
+id = "snapping"
+question = "How do I turn snapping off?"
+steps = [["btnSnap", "key:timeline-view-and-tracks:n"]]
+also_ok = ["btnSnapMenu"]
+
+[[task]]
+id = "find-gap"
+question = "How do I find the gaps in my timeline?"
+steps = [["btnNextGap", "key:editing:g"]]
+also_ok = ["btnCloseGap", "key:editing:g-2"]
+
+[[task]]
+id = "close-gap"
+question = "How do I close a gap at the playhead?"
+steps = [["btnCloseGap", "key:editing:g-2"]]
+also_ok = ["btnNextGap", "key:editing:g"]
+
+[[task]]
+id = "ripple-tool"
+question = "How do I use the ripple edit tool?"
+steps = [["edit-tool:ripple", "key:editing:v-b-r-y-u"]]
+
+[[task]]
+id = "slip-clip"
+question = "How do I slip a clip to use a different part of its source?"
+steps = [["edit-tool:slip", "key:editing:v-b-r-y-u"]]
+
+[[task]]
+id = "mark-in"
+question = "How do I set an IN point on the timeline?"
+steps = [["btnMarkIn", "key:in-out-and-markers:i-o"]]
+also_ok = ["btnMarkOut"]
+
+[[task]]
+id = "go-to-start"
+question = "How do I jump to the start of the timeline?"
+steps = [["btnHome", "key:playback:home-end"]]
+
+[[task]]
+id = "open-project"
+question = "How do I open another project?"
+steps = [["btnProjectsDash", "key:projects:ctrl-cmd-o"]]
+also_ok = ["key:projects:enter-on-a-card", "pj-view:active"]
+
+[[task]]
+id = "search-actions"
+question = "How do I search for an action or a setting?"
+steps = [["btnSearch", "key:playback:ctrl-k"]]
+
+[[task]]
+id = "color-workspace"
+question = "How do I switch to the Color workspace?"
+steps = [["ws:color"]]
+also_ok = ["side:color"]
+
+[[task]]
+id = "import-url"
+question = "How do I import media from a URL?"
+steps = [["btnImportUrl"]]
+also_ok = ["importUrlOverlay", "importUrlInput", "btnDoImportUrl", "tab:project"]
+
+[[task]]
+id = "add-title"
+question = "How do I add a title card?"
+steps = [["btnTitle"]]
+
+[[task]]
+id = "mixer"
+question = "Where do I find the track faders and audio meters?"
+steps = [["side:mixer"]]
+
+[[task]]
+id = "export-video"
+question = "How do I export my video?"
+steps = [["btnExport"]]
+also_ok = ["btnStartExport", "exportSetup", "exportProfileSel", "exportRangeSel", "exportName"]
+
+[[task]]
+id = "shortcuts-help"
+question = "How do I see all the keyboard shortcuts?"
+steps = [["btnHelp"]]
+also_ok = ["btnSearch", "key:playback:ctrl-k"]
+
+# --- multi: several controls in order ---------------------------------------------------
+
+[[task]]
+id = "in-out-trim"
+kind = "multi"
+question = "How do I set IN and OUT points and then trim the clips to them?"
+steps = [
+  ["btnMarkIn", "key:in-out-and-markers:i-o"],
+  ["btnMarkOut", "key:in-out-and-markers:i-o"],
+  ["btnTrimIO", "key:in-out-and-markers:t-2"],
+]
+also_ok = ["btnWorkAreaPlay"]
+
+[[task]]
+id = "split-then-delete"
+kind = "multi"
+question = "How do I split a clip at the playhead and then delete the part I don't want?"
+steps = [
+  ["btnSplit", "key:editing:s"],
+  ["btnDelete", "key:editing:del", "btnRippleDelete", "key:editing:del-2"],
+]
+also_ok = ["key:selection:ctrl-click-clip", "edit-tool:select"]
+
+[[task]]
+id = "add-track-and-lock"
+kind = "multi"
+question = "How do I add a new video track and then lock a track?"
+steps = [["btnAddV"], ["track:lock"]]
+
+# --- dialog: the user opens a dialog by following the cursor ---------------------------
+
+[[task]]
+id = "export-range"
+kind = "dialog"
+setup = ["click:#btnTitle"]  # an empty timeline has nothing to export, and Export opens no dialog
+question = "How do I export only part of my timeline?"
+steps = [["btnExport"], ["exportRangeSel"]]
+also_ok = ["btnStartExport", "btnMarkIn", "btnMarkOut", "key:in-out-and-markers:i-o", "exportSetup"]
+follow = ["btnExport"]
+
+[[task]]
+id = "export-file-name"
+kind = "dialog"
+setup = ["click:#btnTitle"]  # an empty timeline has nothing to export, and Export opens no dialog
+question = "How do I choose the file name for my export?"
+steps = [["btnExport"], ["exportName"]]
+also_ok = ["btnStartExport", "exportSetup"]
+follow = ["btnExport"]
+
+[[task]]
+id = "import-url-flow"
+kind = "dialog"
+question = "How do I download a video from a link into my project?"
+steps = [["btnImportUrl"], ["importUrlInput"], ["btnDoImportUrl"]]
+also_ok = ["importUrlOverlay", "tab:project"]
+follow = ["btnImportUrl"]
+
+[[task]]
+id = "ask-before-export"
+kind = "dialog"
+question = "How do I make FableCut ask me before it starts an export?"
+steps = [["btnSettings"], ["setExportAsk"]]
+also_ok = ["btnCloseSettings"]
+follow = ["btnSettings"]
+
+[[task]]
+id = "new-project"
+kind = "dialog"
+question = "How do I create a new project?"
+steps = [["btnProjectsDash", "key:projects:ctrl-cmd-o"], ["pjNewBtn"]]
+also_ok = ["pj-view:active"]
+follow = ["btnProjectsDash"]
+
+# --- hidden: the control is in a dialog the user has not opened ------------------------
+
+[[task]]
+id = "export-preset-hidden"
+kind = "hidden"
+question = "Where do I pick an export preset?"
+steps = [["exportProfileSel"]]
+also_ok = ["btnExport", "exportSetup", "btnStartExport"]
+
+[[task]]
+id = "link-selection-hidden"
+kind = "hidden"
+question = "Where is the setting that links the timeline and Project bin selection?"
+steps = [["setLinkSelect"]]
+also_ok = ["btnSettings"]
+
+# --- menu: right-click menus, reached by the user when the guide says so -----------------
+
+[[task]]
+id = "lock-clip-menu"
+kind = "menu"
+question = "How do I lock a clip so it can't be moved?"
+steps = [["ctx:clip:lock-clip"]]
+setup = ["click:#btnTitle"]
+context = "rightclick:.clip[data-id]"
+
+[[task]]
+id = "disable-clip-menu"
+kind = "menu"
+question = "How do I disable a clip without deleting it?"
+steps = [["ctx:clip:disable-clip", "key:editing:e"]]
+setup = ["click:#btnTitle"]
+context = "rightclick:.clip[data-id]"
+
+[[task]]
+id = "precompose-menu"
+kind = "menu"
+question = "How do I precompose a clip?"
+steps = [["ctx:clip:precompose"]]
+setup = ["click:#btnTitle"]
+context = "rightclick:.clip[data-id]"
+
+[[task]]
+id = "remove-track-menu"
+kind = "menu"
+question = "How do I remove an empty track?"
+steps = [["ctx:track:remove-track"]]
+context = "rightclick:.track-head[data-track=\"A4\"]"
+
+# --- scroll: the control is laid out but out of view ---------------------------------------
+
+[[task]]
+id = "title-font-scroll"
+kind = "scroll"
+question = "How do I change the font of a title?"
+steps = [["insp:font:family"]]
+also_ok = ["insp:font:google-font", "side:inspector"]
+setup = ["click:#btnTitle", "click:.clip[data-id]"]
+viewport = [1280, 720]
+
+[[task]]
+id = "title-glow-scroll"
+kind = "scroll"
+question = "How do I change the glow colour of a title?"
+steps = [["insp:text-style:glow-color"]]
+also_ok = ["side:inspector"]
+setup = ["click:#btnTitle", "click:.clip[data-id]"]
+viewport = [1280, 720]
+
+[[task]]
+id = "zoom-fit-narrow"
+kind = "scroll"
+question = "How do I zoom the timeline to fit?"
+steps = [["btnZoomFit", "key:timeline-view-and-tracks:z-2"]]
+also_ok = ["zoomSlider", "key:timeline-view-and-tracks:keys"]
+viewport = [1000, 900]  # the timeline toolbar overflows to the right
+
+# --- canvas: the answer is on a canvas, which the extension cannot point at yet ---------
+
+[[task]]
+id = "ruler-click"
+kind = "canvas"
+question = "How do I move the playhead by clicking on the time ruler?"
+also_ok = ["btnHome", "btnEnd", "key:playback:home-end", "key:playback:0-9-click-timecode", "key:playback:keys"]
+
+[[task]]
+id = "pan-monitor"
+kind = "canvas"
+question = "How do I pan around the program monitor when it is zoomed in?"
+also_ok = ["btnZoom100", "btnMonProgram"]
+
+[[task]]
+id = "read-meters"
+kind = "canvas"
+question = "How do I check my audio levels on the meters?"
+also_ok = ["side:mixer"]
+
+# --- unavailable: the control exists only in another state (no clip here) ---------------
+
+[[task]]
+id = "font-no-clip"
+kind = "unavailable"
+question = "How do I change the font of a title?"
+steps = [["insp:font:family"]]
+also_ok = ["insp:font:google-font", "side:inspector", "btnTitle"]
+
+[[task]]
+id = "lock-clip-no-clip"
+kind = "unavailable"
+question = "How do I lock a clip so it can't be moved?"
+steps = [["ctx:clip:lock-clip"]]
+
+[[task]]
+id = "gain-no-clip"
+kind = "unavailable"
+question = "How do I change the audio gain of a clip?"
+steps = [["insp:audio-time:gain"]]
+also_ok = ["side:inspector", "side:mixer"]
+
+# --- unsupported: FableCut's docs do not cover it; the guide must decline -----------------
+
+[[task]]
+id = "no-dvd"
+kind = "unsupported"
+question = "How do I burn my project to a DVD?"
+
+[[task]]
+id = "no-3d-camera"
+kind = "unsupported"
+question = "How do I add a 3D camera to my scene?"
+
+[[task]]
+id = "no-stabilize"
+kind = "unsupported"
+question = "How do I stabilise shaky footage?"
+
+[[task]]
+id = "no-voiceover"
+kind = "unsupported"
+question = "How do I record a voiceover with my microphone?"
+
+[[task]]
+id = "no-password"
+kind = "unsupported"
+question = "How do I reset my account password?"
+
+[[task]]
+id = "no-multicam"
+kind = "unsupported"
+question = "How do I edit a multicam shoot and switch angles?"

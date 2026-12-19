@@ -76,6 +76,31 @@ core errors and never log keys.
 `core/evals/qa.py` grades a TOML case file: recall@k, citation accuracy, fact
 accuracy and hallucination rate, all in code.
 
+## Guide mode
+
+`GuideEngine` (`core/guide`) extends the answer engine. Code first picks the 40
+registry controls whose labels and descriptions best match the question and the
+retrieved excerpts (`candidates.py`, word overlap). One model call returns the
+answer plus steps; each step names one of those controls or "none", and the JSON
+schema allows only those ids. Code checks again: a step must name its control by
+label or shortcut, or it loses the cursor and is shown as text.
+
+`core/serve` is the local API the extension calls: Python's threaded stdlib
+server on 127.0.0.1 with a token, a Host check and an extension-only origin
+check. `doclens serve` wires it to one guide engine, so both endpoints share a
+model router and its pacing.
+
+The extension (`extension/`, WXT + React, Chrome and Edge) has a side panel that
+asks the API, and a content script that finds each step's control in the live
+page (registry selector, or a unique accessible name if it has none, then the
+shortcut) and
+draws a cursor and ring over it in a closed shadow root. It never clicks or
+types, never reads input values, and skips password and payment fields.
+
+`core/evals/guide.py` and `guide_live.py` run the scripted tasks in Playwright's
+Chromium with the extension loaded and grade where the cursor was drawn against
+the control's own element, measured independently.
+
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
 
 ## Code layout
@@ -84,7 +109,7 @@ The backend is split so that no product or model is built into the core:
 
 | Package | Holds | May import |
 |---|---|---|
-| `doclens.core` | Schemas, interfaces, chunking, hashing, page store, hybrid retrieval, answers, routing, evals | Only `doclens.core` |
+| `doclens.core` | Schemas, interfaces, chunking, hashing, page store, hybrid retrieval, answers, guide plans, the local API, routing, evals | Only `doclens.core` |
 | `doclens.providers` | Model implementations behind core interfaces (`local/`: bge-m3, bge-reranker-v2-m3, Ollama; `cloud/`: Groq and OpenRouter) and `models.toml` | `doclens.core` |
 | `doclens.apps` | One adapter per product (`claude_code/`: web docs crawl) and the `APPS` registry | `doclens.core` |
 | `doclens.cli` | Wires an app, providers and the core together | Everything |

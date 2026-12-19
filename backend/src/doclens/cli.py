@@ -35,6 +35,9 @@ APP_TITLES = {
 }
 EVALS_DIR = REPO_ROOT / "evals"
 RECALL_FLOOR = 0.85
+SERVE_PORT = 8765
+EXTENSION_BUILD = REPO_ROOT / "extension" / ".output" / "chrome-mv3"
+TOKEN_FILE = "serve-token"
 """Below this recall@6 the plan says stop and report before tuning answers."""
 
 
@@ -90,7 +93,9 @@ def main() -> int:
     ask_parser.add_argument("question")
     ask_parser.add_argument("--app", choices=sorted(APPS), default=DEFAULT_APP)
     ask_parser.add_argument("--top", type=int, default=6)
-    ask_parser.add_argument("--candidates", type=int, default=30)
+    ask_parser.add_argument(
+        "--candidates", type=int, help="chunks the reranker scores (default 60)"
+    )
     ask_parser.add_argument(
         "--area", action="append", default=[], help="only this UI area (repeat for several)"
     )
@@ -116,6 +121,56 @@ def main() -> int:
     answer_parser.add_argument("question")
     answer_parser.add_argument("--app", choices=sorted(APPS), default=DEFAULT_APP)
     _model_args(answer_parser)
+
+    guided = sorted(name for name, app in LOCAL_APPS.items() if app.registry)
+    guide_parser = commands.add_parser(
+        "guide", help="answer a question with steps that point at the app's controls"
+    )
+    guide_parser.add_argument("question")
+    guide_parser.add_argument("--app", choices=guided, default=DEFAULT_APP)
+    _model_args(guide_parser)
+
+    serve_parser = commands.add_parser(
+        "serve", help="run the local API for the browser extension (127.0.0.1 only)"
+    )
+    serve_parser.add_argument("--app", choices=guided, default=DEFAULT_APP)
+    serve_parser.add_argument("--port", type=int, default=SERVE_PORT)
+    serve_parser.add_argument(
+        "--origin",
+        action="append",
+        default=[],
+        help="allowed extension origin, e.g. chrome-extension://<id> (default: any extension)",
+    )
+    serve_parser.add_argument(
+        "--show-token", action="store_true", help="print the API token and exit"
+    )
+    _model_args(serve_parser)
+
+    guide_eval_parser = commands.add_parser(
+        "guide-eval", help="run the scripted guide tasks in the live app with the extension"
+    )
+    guide_eval_parser.add_argument("app", choices=guided)
+    guide_eval_parser.add_argument("--tasks", type=Path, help="default: evals/<app>/guide.toml")
+    guide_eval_parser.add_argument(
+        "--plans", type=Path, help="reuse plans saved by an earlier run (no model calls)"
+    )
+    guide_eval_parser.add_argument(
+        "--resume",
+        type=Path,
+        help="plans file of a run that stopped: plan only the tasks it lacks, then grade all",
+    )
+    guide_eval_parser.add_argument(
+        "--oracle",
+        action="store_true",
+        help="use each task's expected controls as the plan: tests the extension, no model",
+    )
+    guide_eval_parser.add_argument("--extension", type=Path, default=EXTENSION_BUILD)
+    guide_eval_parser.add_argument("--repo", type=Path, help="the app repo's root folder")
+    guide_eval_parser.add_argument("--port", type=int, help="port for the app")
+    guide_eval_parser.add_argument("--headed", action="store_true", help="show the browser")
+    guide_eval_parser.add_argument("--only", nargs="+", help="task ids to run")
+    guide_eval_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
+    _model_args(guide_eval_parser)
 
     eval_parser = commands.add_parser("eval", help="grade retrieval and answers on a Q/A set")
     eval_parser.add_argument("app", choices=sorted(APPS))
@@ -155,6 +210,12 @@ def main() -> int:
             return _ask(args, args.data_dir)
         if args.command == "answer":
             return _answer(args, args.data_dir)
+        if args.command == "guide":
+            return _guide(args, args.data_dir)
+        if args.command == "guide-eval":
+            return _guide_eval(args, args.data_dir)
+        if args.command == "serve":
+            return _serve(args, args.data_dir)
         if args.command == "eval":
             return _eval(args, args.data_dir)
         return _chunks(args.app, store, args.data_dir)
@@ -338,6 +399,7 @@ def _index(app: str, store: PageStore, data_dir: Path) -> int:
 
 def _model_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--mode", choices=["cloud", "local", "hybrid"], help="default: config")
+    parser.add_argument("--model", help="use only this model from the config, with no fallback")
     parser.add_argument("--top", type=int, default=6, help="excerpts given to the model")
     parser.add_argument("--min-score", type=float, help="below this best score: not in docs")
     parser.add_argument("--agent-weight", type=float, help="score weight for agent docs")
@@ -353,21 +415,301 @@ def _retriever(app: str, data_dir: Path, agent_weight: float | None):
     return Retriever(_chunk_index(data_dir, app), BgeReranker(data_dir / "models"), weights)
 
 
-def _engine(args: argparse.Namespace, data_dir: Path, retriever):
+def _engine(args: argparse.Namespace, data_dir: Path, retriever, guide: bool = False):
+    """The answer engine, or with `guide` the guide engine; plus the model chain's names."""
     from doclens.core.answer.engine import MIN_SCORE, AnswerEngine
+    from doclens.core.guide.plan import GuideEngine
     from doclens.core.llm.ledger import UsageLedger
     from doclens.providers.config import build_router, load_config
 
     router, notes = build_router(
-        load_config(), "answer", UsageLedger(data_dir / "llm_usage.sqlite"), mode=args.mode
+        load_config(),
+        "answer",
+        UsageLedger(data_dir / "llm_usage.sqlite"),
+        mode=args.mode,
+        only=args.model,
     )
     for note in notes:
         print(f"model skipped: {note}", file=sys.stderr)
     min_score = MIN_SCORE if args.min_score is None else args.min_score
-    engine = AnswerEngine(
-        retriever, router, APP_TITLES.get(args.app, args.app), top_k=args.top, min_score=min_score
-    )
+    title = APP_TITLES.get(args.app, args.app)
+    options = {"top_k": args.top, "min_score": min_score}
+    if guide:
+        entries, defaults = _registry_for_guide(args.app, data_dir)
+        engine = GuideEngine(retriever, router, title, entries, defaults, **options)
+    else:
+        engine = AnswerEngine(retriever, router, title, **options)
     return engine, [m.name for m in router.chain]
+
+
+class MissingRegistry(Exception):
+    pass
+
+
+def _registry_for_guide(app: str, data_dir: Path):
+    """The newest registry built for `app`, and its placeholder defaults."""
+    from doclens.core.registry.report import read_json
+
+    found = sorted((data_dir / "registry").glob(f"{app}-*.json"), key=lambda p: p.stat().st_mtime)
+    if not found:
+        raise MissingRegistry(f"no registry for {app}; run: doclens registry {app}")
+    source = LOCAL_APPS[app].registry
+    assert source is not None
+    return read_json(found[-1]).entries, source.defaults()
+
+
+def _guide(args: argparse.Namespace, data_dir: Path) -> int:
+    from doclens.core.llm.router import AllModelsFailed
+    from doclens.providers.config import ConfigError
+
+    try:
+        retriever = _retriever(args.app, data_dir, args.agent_weight)
+        engine, _ = _engine(args, data_dir, retriever, guide=True)
+        guide = engine.guide(args.app, args.question)
+    except (ConfigError, MissingRegistry, AllModelsFailed) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    if not guide.sources:
+        print(f"nothing indexed for {args.app}; run: doclens index {args.app}", file=sys.stderr)
+        return 1
+    print(guide.text or "(no answer)")
+    if guide.steps:
+        print()
+    for n, step in enumerate(guide.steps, 1):
+        print(f"{n}. {step.instruction}")
+        if step.ui_id is None:
+            print("   -> no control (text only)")
+            continue
+        where = step.selector or (
+            f"keys {step.shortcut}" if step.element_type == "shortcut" else None
+        )
+        where = where or (" > ".join(step.menu_path) if step.menu_path else "not on screen")
+        warning = "  [destructive]" if step.destructive else ""
+        print(f"   -> {step.ui_id} ({step.label}): {where}{warning}")
+    print()
+    for n in guide.citations:
+        chunk = guide.sources[n - 1].chunk
+        print(f"[{n}] {' > '.join(chunk.breadcrumb)}")
+        print(f"    {chunk.source_url}")
+    if guide.unsupported or guide.miscited:
+        print(f"\nwarning: ungrounded terms: {', '.join(guide.unsupported + guide.miscited)}")
+    detail = f"{guide.status}; {guide.reason}" if guide.reason else guide.status
+    print(
+        f"\n({detail}; {len(guide.candidates)} candidate controls; "
+        f"model {guide.model or 'none'}; tries {guide.tries})",
+        file=sys.stderr,
+    )
+    return 0 if guide.status != "failed" else 1
+
+
+def _plan_tasks(args: argparse.Namespace, data_dir: Path, tasks, out: Path) -> dict:
+    """Plan every task not yet in `out`, timed, saving after each one.
+
+    Stops early when a daily quota runs out: that says nothing about the model, so
+    the task is left unplanned for `--resume` and not recorded as a failure."""
+    import dataclasses
+    import json
+    import time
+
+    from doclens.core.evals.guide import Plan
+    from doclens.core.llm.router import AllModelsFailed
+
+    retriever = _retriever(args.app, data_dir, args.agent_weight)
+    engine, chain = _engine(args, data_dir, retriever, guide=True)
+    print(f"models     {', '.join(chain)}")
+    plans: dict[str, Plan] = {}
+    if out.is_file():
+        raw = json.loads(out.read_text(encoding="utf-8"))
+        plans = {task_id: Plan.from_json(plan) for task_id, plan in raw.items()}
+    out.parent.mkdir(parents=True, exist_ok=True)
+    for n, task in enumerate(tasks, 1):
+        if task.id in plans:
+            continue
+        started = time.perf_counter()
+        ranked = retriever.retrieve(args.app, task.question, engine.candidates, engine.top_k)
+        retrieved = time.perf_counter()
+        try:
+            guide = engine.guide_from(task.question, ranked)
+            plan = Plan(
+                status=guide.status,
+                model=guide.model,
+                tries=guide.tries,
+                requests=guide.requests,
+                prompt_tokens=guide.prompt_tokens,
+                completion_tokens=guide.completion_tokens,
+                waited_s=round(guide.waited, 1),
+                inference_s=round(guide.inference, 2),
+                reason=guide.reason,
+                steps=[dataclasses.asdict(step) for step in guide.steps],
+            )
+        except AllModelsFailed as error:
+            print(f"[{n}/{len(tasks)}] {task.id}: {error}", file=sys.stderr, flush=True)
+            if error.quota_spent:
+                print(f"stopped: daily quota used up; {len(plans)} plans saved", file=sys.stderr)
+                break
+            sent = sum(not a.outcome.startswith("skipped") for a in error.attempts)
+            plan = Plan(
+                "failed",
+                model=args.model,
+                requests=sent,
+                waited_s=round(error.waited, 1),
+                inference_s=round(error.inference, 2),
+                reason=str(error),
+            )
+        plan.retrieve_s = round(retrieved - started, 2)
+        plan.plan_s = round(time.perf_counter() - started, 2)
+        plans[task.id] = plan
+        targets = [s["ui_id"] or "-" for s in plan.steps]
+        print(
+            f"[{n}/{len(tasks)}] {task.id}: {plan.status} {targets} "
+            f"({plan.model}, {plan.plan_s:.0f} s: {plan.retrieve_s:.1f} retrieval, "
+            f"{plan.inference_s or 0:.1f} model, {plan.waited_s:.0f} waiting)",
+            flush=True,
+        )
+        data = {task_id: dataclasses.asdict(plan) for task_id, plan in plans.items()}
+        out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return plans
+
+
+def _guide_eval(args: argparse.Namespace, data_dir: Path) -> int:
+    import json
+    from datetime import datetime
+
+    from doclens.core.evals.guide import (
+        Plan,
+        TaskResult,
+        load_tasks,
+        oracle_plans,
+        render,
+        summarise,
+    )
+    from doclens.core.evals.guide import write_json as write_guide_json
+    from doclens.core.evals.guide_live import extension_browser, fresh_app, run_task
+    from doclens.providers.config import ConfigError
+
+    source = LOCAL_APPS[args.app].registry
+    assert source is not None
+    tasks_file = args.tasks or EVALS_DIR / args.app / "guide.toml"
+    tasks = load_tasks(tasks_file)
+    total = len(tasks)
+    if args.only:
+        tasks = [t for t in tasks if t.id in set(args.only)]
+    root = _repo_root(args.app, args.repo)
+    if root is None:
+        return 1
+    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    mode = "oracle" if args.oracle else "model"
+    stem = f"{args.app}-{stamp}-guide-{args.model or mode}"
+    if args.oracle:
+        try:
+            entries, defaults = _registry_for_guide(args.app, data_dir)
+            plans = oracle_plans(tasks, entries, defaults)
+        except (MissingRegistry, ValueError) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
+        plans_note = "oracle: the first control of each expected step"
+    elif args.plans:
+        raw = json.loads(args.plans.read_text(encoding="utf-8"))
+        plans = {task_id: Plan.from_json(plan) for task_id, plan in raw.items()}
+        plans_note = str(args.plans)
+    else:
+        out = args.resume or data_dir / "evals" / f"{stem}-plans.json"
+        try:
+            plans = _plan_tasks(args, data_dir, tasks, out)
+        except (ConfigError, MissingRegistry) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
+        plans_note = str(out)
+        print(f"plans      {out}")
+    missing = [t.id for t in tasks if t.id not in plans]
+    if missing:
+        print(f"error: no plan for {len(missing)} tasks: {', '.join(missing)}", file=sys.stderr)
+        if not args.oracle and not args.plans:
+            print(f"continue later with --resume {plans_note}", file=sys.stderr)
+        return 1
+    port = args.port or source.default_port
+    shots = data_dir / "evals" / f"{stem}-shots"
+    results = []
+    try:
+        with extension_browser(args.extension, headless=not args.headed) as browser:
+            for task in tasks:
+                plan = plans[task.id]
+                serve = lambda folder: source.serve(root, folder, port)  # noqa: E731
+                with fresh_app(browser, serve, source.ready_selector, task) as url:
+                    outcomes = run_task(browser, url, task, plan.steps, shots)
+                result = TaskResult(task, plan, outcomes)
+                results.append(result)
+                verdict = "pass" if result.success else "FAIL"
+                print(f"{task.id}: {verdict} {[o.status for o in outcomes]}", flush=True)
+    except Exception as error:  # the server, the browser or the extension failed
+        print(f"error: live run failed: {error}", file=sys.stderr)
+        return 1
+    meta = {
+        "app": args.app,
+        "date": datetime.now().isoformat(timespec="minutes"),
+        "tasks file": tasks_file.name,
+        "coverage": f"{len(tasks)} of {total} tasks"
+        + ("" if len(tasks) == total else " (PARTIAL)"),
+        "plans": Path(plans_note).name if not args.oracle else plans_note,
+        "browser": "Playwright Chromium, headless" if not args.headed else "Playwright Chromium",
+    }
+    report = args.report_dir / f"{stem}.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(render(results, meta, mode), encoding="utf-8")
+    write_guide_json(results, meta, mode, data_dir / "evals" / f"{stem}.json")
+    summary = summarise(results, mode)
+    for name in (
+        "success",
+        "identification",
+        "step_correctness",
+        "cursor_accuracy",
+        "pointing_recall",
+        "honesty",
+        "rejection",
+    ):
+        value = getattr(summary, name)
+        print(f"{name:<18} {'n/a' if value is None else f'{value:.1%}'}")
+    print(f"by kind            {summary.success_by_kind}")
+    print(f"shown as           {summary.shown_as}")
+    print(f"requests           {summary.requests} ({summary.models})")
+    print(f"report             {report}")
+    print(f"screenshots        {shots}")
+    return 0
+
+
+def _serve(args: argparse.Namespace, data_dir: Path) -> int:
+    from doclens.core.serve.api import build_api
+    from doclens.core.serve.http import load_or_create_token, make_server
+    from doclens.providers.config import ConfigError
+
+    token_path = data_dir / TOKEN_FILE
+    token = load_or_create_token(token_path)
+    if args.show_token:
+        print(token)
+        return 0
+    try:
+        retriever = _retriever(args.app, data_dir, args.agent_weight)
+        # One engine, so both routes share one router and its per-minute pacing.
+        guides, chain = _engine(args, data_dir, retriever, guide=True)
+    except (ConfigError, MissingRegistry) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    api = build_api({args.app}, guides.answer, guides.guide, {"models": chain})
+    try:
+        server = make_server(api, token, args.port, origins=args.origin)
+    except OSError as error:
+        print(f"error: cannot listen on 127.0.0.1:{args.port}: {error.strerror}", file=sys.stderr)
+        return 1
+    print(f"DocLens API on http://127.0.0.1:{args.port} for {args.app}; models: {', '.join(chain)}")
+    print(f"token file: {token_path} (print it with: doclens serve --show-token)")
+    print("Ctrl+C stops it.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
 
 
 def _answer(args: argparse.Namespace, data_dir: Path) -> int:
@@ -407,6 +749,7 @@ def _eval(args: argparse.Namespace, data_dir: Path) -> int:
 
     from doclens.core.evals import qa
     from doclens.core.llm.router import AllModelsFailed
+    from doclens.core.retrieval.retriever import CANDIDATES
     from doclens.providers.config import ConfigError
 
     cases_file = args.cases or EVALS_DIR / args.app / "qa.toml"
@@ -419,7 +762,7 @@ def _eval(args: argparse.Namespace, data_dir: Path) -> int:
     retriever = _retriever(args.app, data_dir, args.agent_weight)
 
     def retrieve(question: str):
-        return retriever.retrieve(args.app, question, 30, args.top)
+        return retriever.retrieve(args.app, question, CANDIDATES, args.top)
 
     answer = None
     chain: list[str] = []
@@ -450,7 +793,7 @@ def _eval(args: argparse.Namespace, data_dir: Path) -> int:
         if cases_file.is_relative_to(REPO_ROOT)
         else str(cases_file),
         "graded": kind,
-        "models": ", ".join(chain) or "none",
+        "model chain (fallback order)": ", ".join(chain) or "none",
         "agent weight": str(args.agent_weight if args.agent_weight is not None else 0.85),
     }
     report = qa.render(args.app, summary, results, meta)
@@ -471,7 +814,7 @@ def _eval(args: argparse.Namespace, data_dir: Path) -> int:
 
 def _ask(args: argparse.Namespace, data_dir: Path) -> int:
     from doclens.core.retrieval.index import SearchFilter
-    from doclens.core.retrieval.retriever import AUDIENCE_WEIGHTS, Retriever
+    from doclens.core.retrieval.retriever import AUDIENCE_WEIGHTS, CANDIDATES, Retriever
     from doclens.providers.local.bge import BgeReranker
 
     weights = dict(AUDIENCE_WEIGHTS)
@@ -481,7 +824,8 @@ def _ask(args: argparse.Namespace, data_dir: Path) -> int:
     retriever = Retriever(
         _chunk_index(data_dir, args.app), BgeReranker(data_dir / "models"), weights
     )
-    ranked = retriever.retrieve(args.app, args.question, args.candidates, args.top, where)
+    pool = args.candidates or CANDIDATES
+    ranked = retriever.retrieve(args.app, args.question, pool, args.top, where)
     if not ranked:
         filtered = " matching the filters" if where.to_qdrant() else ""
         print(

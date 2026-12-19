@@ -1,0 +1,141 @@
+"""The local API: token, Host and origin checks, routing, and the JSON shapes."""
+
+import threading
+
+import httpx
+import pytest
+from test_answer import SOURCES
+
+from doclens.core.answer.engine import Answer
+from doclens.core.guide.plan import Guide, GuideStep
+from doclens.core.serve.api import build_api
+from doclens.core.serve.http import load_or_create_token, make_server, origin_allowed
+
+TOKEN = "t" * 43
+EXT = "chrome-extension://abcdefghijklmnop"
+
+
+def fake_answer(app, question):
+    if question == "boom":
+        raise RuntimeError("secret internals gsk_should_not_leak")
+    return Answer(question, "answered", "Press **S** [1].", SOURCES, [1], model="fake", tries=1)
+
+
+def fake_guide(app, question):
+    step = GuideStep("Press **S** [1].", [1], ui_id="btnSplit", selector="#btnSplit")
+    return Guide(question, "answered", "Press **S** [1].", SOURCES, [1], steps=[step])
+
+
+@pytest.fixture
+def server():
+    api = build_api({"fablecut"}, fake_answer, fake_guide, {"models": ["fake"]})
+    httpd = make_server(api, TOKEN, 0)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    port = httpd.server_address[1]
+    yield f"http://127.0.0.1:{port}"
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def auth(**extra):
+    return {"Authorization": f"Bearer {TOKEN}", **extra}
+
+
+def test_token_is_required(server):
+    assert httpx.get(f"{server}/v1/health").status_code == 401
+    wrong = httpx.get(f"{server}/v1/health", headers={"Authorization": "Bearer nope"})
+    assert wrong.status_code == 401 and wrong.json() == {"error": "missing or wrong token"}
+    ok = httpx.get(f"{server}/v1/health", headers=auth())
+    assert ok.status_code == 200
+    assert ok.json() == {"ok": True, "api": 1, "apps": ["fablecut"], "models": ["fake"]}
+    assert ok.headers["cache-control"] == "no-store"
+
+
+def test_foreign_host_header_is_refused(server):
+    reply = httpx.get(f"{server}/v1/health", headers=auth(Host="evil.example:80"))
+    assert reply.status_code == 403
+
+
+def test_web_pages_are_refused_and_extensions_allowed(server):
+    web = httpx.get(f"{server}/v1/health", headers=auth(Origin="https://evil.example"))
+    assert web.status_code == 403 and "access-control-allow-origin" not in web.headers
+    ext = httpx.get(f"{server}/v1/health", headers=auth(Origin=EXT))
+    assert ext.status_code == 200 and ext.headers["access-control-allow-origin"] == EXT
+
+
+def test_preflight(server):
+    ok = httpx.options(f"{server}/v1/guide", headers={"Origin": EXT})
+    assert ok.status_code == 204
+    assert "Authorization" in ok.headers["access-control-allow-headers"]
+    assert httpx.options(f"{server}/v1/guide", headers={"Origin": "http://x"}).status_code == 403
+
+
+def test_guide_and_answer_replies(server):
+    guide = httpx.post(
+        f"{server}/v1/guide", headers=auth(), json={"app": "fablecut", "question": " split? "}
+    ).json()
+    assert guide["question"] == "split?" and guide["status"] == "answered"
+    assert guide["steps"][0]["ui_id"] == "btnSplit" and guide["steps"][0]["selector"] == "#btnSplit"
+    assert guide["sources"][0] == {
+        "n": 1,
+        "title": "Keyboard shortcuts > Editing",
+        "url": "https://example.test/1",
+        "audience": "user",
+        "cited": True,
+    }
+    assert "text" not in guide["sources"][0]  # doc text is not sent back
+    answer = httpx.post(
+        f"{server}/v1/answer", headers=auth(), json={"app": "fablecut", "question": "q"}
+    ).json()
+    assert answer["grounded"] is True and "steps" not in answer
+
+
+@pytest.mark.parametrize(
+    ("body", "status"),
+    [
+        ({"app": "photoshop", "question": "q"}, 400),
+        ({"app": "fablecut"}, 400),
+        ({"app": "fablecut", "question": ""}, 400),
+        ({"app": "fablecut", "question": "q", "project": "x"}, 400),
+    ],
+)
+def test_bad_bodies(server, body, status):
+    reply = httpx.post(f"{server}/v1/guide", headers=auth(), json=body)
+    assert reply.status_code == status and "error" in reply.json()
+
+
+def test_not_json_and_too_large(server):
+    bad = httpx.post(f"{server}/v1/guide", headers=auth(), content=b"not json")
+    assert bad.status_code == 400
+    big = httpx.post(f"{server}/v1/guide", headers=auth(), content=b"x" * (65 * 1024))
+    assert big.status_code == 413
+
+
+def test_routing_errors(server):
+    assert httpx.get(f"{server}/v1/guide", headers=auth()).status_code == 405
+    assert httpx.get(f"{server}/v1/nothing", headers=auth()).status_code == 404
+
+
+def test_internal_errors_do_not_leak(server):
+    reply = httpx.post(
+        f"{server}/v1/answer", headers=auth(), json={"app": "fablecut", "question": "boom"}
+    )
+    assert reply.status_code == 500 and reply.json() == {"error": "internal error"}
+    assert "gsk_" not in reply.text
+
+
+def test_origin_rules():
+    assert origin_allowed(None, [])
+    assert origin_allowed(EXT, [])
+    assert not origin_allowed("chrome-extension://", [])
+    assert not origin_allowed("http://localhost:7777", [])
+    assert origin_allowed(EXT, [EXT]) and not origin_allowed("chrome-extension://other", [EXT])
+
+
+def test_token_file_is_made_once(tmp_path):
+    path = tmp_path / "sub" / "serve-token"
+    first = load_or_create_token(path)
+    assert len(first) >= 32 and load_or_create_token(path) == first
+    path.write_text("short\n", encoding="utf-8")
+    assert load_or_create_token(path) != "short"
