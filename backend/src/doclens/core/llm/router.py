@@ -27,6 +27,8 @@ from doclens.core.llm.ledger import UsageLedger
 log = logging.getLogger(__name__)
 
 WINDOW = 60.0
+QUOTA_RECHECK = 3600.0
+"""Seconds to skip a model whose daily quota is spent, if the provider does not say."""
 CHARS_PER_TOKEN = 3.3
 """A little under the 3.57 measured on the largest FableCut guide prompt, so pacing errs
 early. At 3.0, 11 of 49 guide questions looked too big for 8,000 TPM and were never sent."""
@@ -65,6 +67,7 @@ class AllModelsFailed(ProviderError):
         waited: float = 0.0,
         inference: float = 0.0,
         quota_spent: bool = False,
+        transient: bool = False,
     ):
         summary = "; ".join(f"{a.model}: {a.outcome}" for a in attempts) or "no models"
         super().__init__(f"every model in the chain failed ({summary})")
@@ -72,13 +75,16 @@ class AllModelsFailed(ProviderError):
         self.waited = waited
         self.inference = inference
         self.quota_spent = quota_spent
-        """A model was out of its daily quota, so trying again tomorrow may work."""
+        """A model was out of its daily quota, so trying again later may work."""
+        self.transient = transient or quota_spent
+        """Quota, rate limit, network, server or key trouble: not about this request."""
 
 
 @dataclass
 class _Window:
     calls: deque[tuple[float, int]] = field(default_factory=deque)
-    exhausted: bool = False
+    exhausted_until: float | None = None
+    """Daily quota spent: skip the model until this clock time."""
 
 
 class Router:
@@ -115,7 +121,7 @@ class Router:
         attempts: list[Attempt] = []
         estimate = sum(len(m.content) for m in messages) / CHARS_PER_TOKEN + max_tokens
         waited = inference = 0.0
-        quota_spent = False
+        quota_spent = transient = False
 
         def wait(seconds: float) -> None:
             nonlocal waited
@@ -138,12 +144,16 @@ class Router:
                         inference += self._clock() - started
                 except Unavailable as error:
                     attempts.append(Attempt(model.name, f"unavailable: {error}"))
+                    transient = True
                     break
                 except RateLimited as error:
                     self._count(model.name, int(estimate), 0)
                     attempts.append(Attempt(model.name, f"rate limited: {error}"))
-                    if error.exhausted:
-                        self._windows[model.name].exhausted = True
+                    transient = True
+                    can_wait = error.retry_after is not None and error.retry_after <= self.max_wait
+                    if error.exhausted and not (can_wait and retry < self.max_retries):
+                        until = self._clock() + (error.retry_after or QUOTA_RECHECK)
+                        self._windows[model.name].exhausted_until = until
                         quota_spent = True
                         break
                     wait_for = error.retry_after or self.backoff * 2**retry
@@ -155,6 +165,7 @@ class Router:
                 except ProviderError as error:
                     self._count(model.name, int(estimate), 0)
                     attempts.append(Attempt(model.name, f"error: {error}"))
+                    transient = transient or error.retryable
                     if not error.retryable or retry == self.max_retries:
                         break
                     wait(self.backoff * 2**retry)
@@ -162,12 +173,13 @@ class Router:
                 self._count(model.name, result.usage.prompt_tokens, result.usage.completion_tokens)
                 attempts.append(Attempt(model.name, "ok"))
                 return RoutedResult(result, model.name, attempts, waited, inference)
-        raise AllModelsFailed(attempts, waited, inference, quota_spent)
+        raise AllModelsFailed(attempts, waited, inference, quota_spent, transient)
 
     def _skip_reason(self, model: ChatModel, estimate: float) -> str | None:
         if model.capabilities.paid and not self.allow_paid:
             return "paid model and allow_paid is off"
-        if self._windows[model.name].exhausted:
+        until = self._windows[model.name].exhausted_until
+        if until is not None and self._clock() < until:
             return "daily quota used up"
         limits = self.limits.get(model.name, Limits())
         if limits.rpd is not None and self.ledger.requests_today(model.name) >= limits.rpd:

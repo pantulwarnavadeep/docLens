@@ -194,8 +194,9 @@ def build_router(
     env: Mapping[str, str] = os.environ,
     mode: Mode | None = None,
     only: str | None = None,
+    max_wait: float | None = None,
 ) -> tuple[Router, list[str]]:
-    """`only` names the one model to use, with no fallback."""
+    """`only` names the one model to use, with no fallback; `max_wait` overrides the config."""
     chain, notes = build_chain(config, job, env, mode)
     if only is not None:
         names = [m.name for m in chain]
@@ -212,7 +213,7 @@ def build_router(
         limits,
         ledger,
         allow_paid=config.allow_paid,
-        max_wait=config.max_wait,
+        max_wait=config.max_wait if max_wait is None else max_wait,
         max_retries=config.max_retries,
     )
     return router, notes

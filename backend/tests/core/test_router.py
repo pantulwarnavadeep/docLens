@@ -221,6 +221,41 @@ def test_spent_daily_quota_is_told_apart_from_a_failure():
     assert not info.value.quota_spent
 
 
+def test_daily_quota_is_waited_out_when_the_wait_is_allowed():
+    def spent():
+        return FakeModel("a", [RateLimited("429 tokens per day", 439.0, True), "ok"])
+
+    r, time = router([spent()], max_wait=3600.0)
+    routed = r.generate(MESSAGES)
+    assert routed.waited == 439.0 and time.sleeps == [439.0]
+    r, time = router([spent()], max_wait=60.0)  # the default never waits that long
+    with pytest.raises(AllModelsFailed):
+        r.generate(MESSAGES)
+    assert time.sleeps == []
+
+
+def test_a_spent_quota_is_tried_again_after_its_wait():
+    a = FakeModel("a", [RateLimited("429 tokens per day", 439.0, True), "ok"])
+    r, time = router([a, FakeModel("b", [])], max_wait=60.0)
+    assert r.generate(MESSAGES).model == "b"
+    time.now += 400
+    assert r.generate(MESSAGES).model == "b" and a.calls == 1
+    time.now += 40
+    assert r.generate(MESSAGES).model == "a"
+
+
+def test_outages_are_transient_but_bad_requests_are_not():
+    for error, transient in (
+        (Retryable("503"), True),
+        (Unavailable("401"), True),
+        (ProviderError("400 bad schema"), False),
+    ):
+        r, _ = router([FakeModel("a", [error] * 4)])
+        with pytest.raises(AllModelsFailed) as info:
+            r.generate(MESSAGES)
+        assert info.value.transient is transient
+
+
 def test_failed_requests_count_towards_the_daily_total():
     a = FakeModel("a", [Retryable("503"), "ok"])
     r, _ = router([a])

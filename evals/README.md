@@ -41,7 +41,8 @@ cursor is on it, so later steps can be checked. It never clicks a destructive co
 
 The two are always reported separately and never added together. So are models: pass
 `--model <name>` to plan with one model and no fallback. Plans are saved one by one; if the
-daily quota runs out, continue later with `--resume <plans file>`. A report that does not
+daily quota runs out, continue later with `--resume <plans file>`. Add `--wait-quota` to
+wait for the quota instead (hours on a free plan), and `--replan <ids>` to redo some tasks. A report that does not
 cover every task is marked PARTIAL.
 
 Current results, failures and limitations: `reports/fablecut-20261219-guide-results.md`.

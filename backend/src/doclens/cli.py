@@ -38,6 +38,10 @@ RECALL_FLOOR = 0.85
 SERVE_PORT = 8765
 EXTENSION_BUILD = REPO_ROOT / "extension" / ".output" / "chrome-mv3"
 TOKEN_FILE = "serve-token"
+QUOTA_WAIT_S = 6 * 3600.0
+"""With --wait-quota: the longest single wait a provider may ask for."""
+OUTAGE_WAIT_S = 300.0
+OUTAGE_TRIES = 36
 """Below this recall@6 the plan says stop and report before tuning answers."""
 
 
@@ -157,7 +161,16 @@ def main() -> int:
     guide_eval_parser.add_argument(
         "--resume",
         type=Path,
-        help="plans file of a run that stopped: plan only the tasks it lacks, then grade all",
+        help="plans file of a run that stopped: plan only the tasks it lacks, then grade all"
+        " (needs --model)",
+    )
+    guide_eval_parser.add_argument(
+        "--replan", nargs="+", default=[], help="with --resume: task ids to plan again"
+    )
+    guide_eval_parser.add_argument(
+        "--wait-quota",
+        action="store_true",
+        help="wait for a spent daily quota or an outage instead of stopping (can take hours)",
     )
     guide_eval_parser.add_argument(
         "--oracle",
@@ -428,6 +441,7 @@ def _engine(args: argparse.Namespace, data_dir: Path, retriever, guide: bool = F
         UsageLedger(data_dir / "llm_usage.sqlite"),
         mode=args.mode,
         only=args.model,
+        max_wait=QUOTA_WAIT_S if getattr(args, "wait_quota", False) else None,
     )
     for note in notes:
         print(f"model skipped: {note}", file=sys.stderr)
@@ -444,6 +458,10 @@ def _engine(args: argparse.Namespace, data_dir: Path, retriever, guide: bool = F
 
 class MissingRegistry(Exception):
     pass
+
+
+class PlanningStopped(Exception):
+    """Quota or network trouble ended planning early; finished plans are saved."""
 
 
 def _registry_for_guide(app: str, data_dir: Path):
@@ -505,26 +523,24 @@ def _guide(args: argparse.Namespace, data_dir: Path) -> int:
 def _plan_tasks(args: argparse.Namespace, data_dir: Path, tasks, out: Path) -> dict:
     """Plan every task not yet in `out`, timed, saving after each one.
 
-    Stops early when a daily quota runs out: that says nothing about the model, so
-    the task is left unplanned for `--resume` and not recorded as a failure."""
+    Quota, network and server trouble says nothing about the model, so it is never
+    recorded as a failed plan: the run stops (or with --wait-quota, waits and tries
+    again) and the task stays unplanned for `--resume`."""
     import dataclasses
-    import json
     import time
 
-    from doclens.core.evals.guide import Plan
+    from doclens.core.evals.guide import Plan, load_plans, save_plans
     from doclens.core.llm.router import AllModelsFailed
 
     retriever = _retriever(args.app, data_dir, args.agent_weight)
     engine, chain = _engine(args, data_dir, retriever, guide=True)
     print(f"models     {', '.join(chain)}")
-    plans: dict[str, Plan] = {}
-    if out.is_file():
-        raw = json.loads(out.read_text(encoding="utf-8"))
-        plans = {task_id: Plan.from_json(plan) for task_id, plan in raw.items()}
-    out.parent.mkdir(parents=True, exist_ok=True)
-    for n, task in enumerate(tasks, 1):
-        if task.id in plans:
-            continue
+    plans = load_plans(out, args.model) if out.is_file() else {}
+    replan = set(args.replan)
+    outages = 0
+
+    def plan_task(task, n: int) -> Plan | None:
+        """One task's plan, or None on trouble that is not the model's."""
         started = time.perf_counter()
         ranked = retriever.retrieve(args.app, task.question, engine.candidates, engine.top_k)
         retrieved = time.perf_counter()
@@ -544,9 +560,8 @@ def _plan_tasks(args: argparse.Namespace, data_dir: Path, tasks, out: Path) -> d
             )
         except AllModelsFailed as error:
             print(f"[{n}/{len(tasks)}] {task.id}: {error}", file=sys.stderr, flush=True)
-            if error.quota_spent:
-                print(f"stopped: daily quota used up; {len(plans)} plans saved", file=sys.stderr)
-                break
+            if error.transient:
+                return None
             sent = sum(not a.outcome.startswith("skipped") for a in error.attempts)
             plan = Plan(
                 "failed",
@@ -558,7 +573,25 @@ def _plan_tasks(args: argparse.Namespace, data_dir: Path, tasks, out: Path) -> d
             )
         plan.retrieve_s = round(retrieved - started, 2)
         plan.plan_s = round(time.perf_counter() - started, 2)
+        return plan
+
+    for n, task in enumerate(tasks, 1):
+        if task.id in plans and task.id not in replan:
+            continue
+        while (plan := plan_task(task, n)) is None and args.wait_quota and outages < OUTAGE_TRIES:
+            outages += 1
+            print(f"trying again in {OUTAGE_WAIT_S:.0f} s", file=sys.stderr, flush=True)
+            time.sleep(OUTAGE_WAIT_S)
+        if plan is None:
+            left = [t.id for t in tasks if t.id not in plans or t.id in replan]
+            print(
+                f"stopped: {len(plans)} plans saved; still to plan: {', '.join(left)}",
+                file=sys.stderr,
+            )
+            raise PlanningStopped
+        outages = 0
         plans[task.id] = plan
+        replan.discard(task.id)
         targets = [s["ui_id"] or "-" for s in plan.steps]
         print(
             f"[{n}/{len(tasks)}] {task.id}: {plan.status} {targets} "
@@ -566,18 +599,16 @@ def _plan_tasks(args: argparse.Namespace, data_dir: Path, tasks, out: Path) -> d
             f"{plan.inference_s or 0:.1f} model, {plan.waited_s:.0f} waiting)",
             flush=True,
         )
-        data = {task_id: dataclasses.asdict(plan) for task_id, plan in plans.items()}
-        out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        save_plans(plans, out)
     return plans
 
 
 def _guide_eval(args: argparse.Namespace, data_dir: Path) -> int:
-    import json
     from datetime import datetime
 
     from doclens.core.evals.guide import (
-        Plan,
         TaskResult,
+        load_plans,
         load_tasks,
         oracle_plans,
         render,
@@ -587,6 +618,15 @@ def _guide_eval(args: argparse.Namespace, data_dir: Path) -> int:
     from doclens.core.evals.guide_live import extension_browser, fresh_app, run_task
     from doclens.providers.config import ConfigError
 
+    if args.resume and not args.model:
+        print("error: --resume needs --model, so one file never mixes models", file=sys.stderr)
+        return 1
+    if args.resume and not args.resume.is_file():
+        print(f"error: no plans file at {args.resume}", file=sys.stderr)
+        return 1
+    if args.replan and not args.resume:
+        print("error: --replan works with --resume", file=sys.stderr)
+        return 1
     source = LOCAL_APPS[args.app].registry
     assert source is not None
     tasks_file = args.tasks or EVALS_DIR / args.app / "guide.toml"
@@ -609,14 +649,16 @@ def _guide_eval(args: argparse.Namespace, data_dir: Path) -> int:
             return 1
         plans_note = "oracle: the first control of each expected step"
     elif args.plans:
-        raw = json.loads(args.plans.read_text(encoding="utf-8"))
-        plans = {task_id: Plan.from_json(plan) for task_id, plan in raw.items()}
+        plans = load_plans(args.plans, args.model)
         plans_note = str(args.plans)
     else:
         out = args.resume or data_dir / "evals" / f"{stem}-plans.json"
         try:
             plans = _plan_tasks(args, data_dir, tasks, out)
-        except (ConfigError, MissingRegistry) as error:
+        except PlanningStopped:
+            print(f"continue later with --resume {out}", file=sys.stderr)
+            return 1
+        except (ConfigError, MissingRegistry, ValueError) as error:
             print(f"error: {error}", file=sys.stderr)
             return 1
         plans_note = str(out)
@@ -624,8 +666,6 @@ def _guide_eval(args: argparse.Namespace, data_dir: Path) -> int:
     missing = [t.id for t in tasks if t.id not in plans]
     if missing:
         print(f"error: no plan for {len(missing)} tasks: {', '.join(missing)}", file=sys.stderr)
-        if not args.oracle and not args.plans:
-            print(f"continue later with --resume {plans_note}", file=sys.stderr)
         return 1
     port = args.port or source.default_port
     shots = data_dir / "evals" / f"{stem}-shots"

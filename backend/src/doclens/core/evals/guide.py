@@ -14,6 +14,7 @@ reported separately; plan metrics do not apply to oracle runs.
 """
 
 import json
+import os
 import statistics
 import tomllib
 from collections import Counter
@@ -150,6 +151,28 @@ class Plan:
     def from_json(cls, data: Mapping[str, Any]) -> "Plan":
         known = set(cls.__dataclass_fields__)
         return cls(**{k: v for k, v in data.items() if k in known})
+
+
+def load_plans(path: Path, model: str | None = None) -> dict[str, Plan]:
+    """Saved plans by task id. With `model`, every plan must be that model's."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    plans = {task_id: Plan.from_json(plan) for task_id, plan in raw.items()}
+    others = {p.model for p in plans.values() if p.model} - {model}
+    if model and others:
+        raise ValueError(f"{path.name} holds plans by {', '.join(sorted(others))}, not {model}")
+    return plans
+
+
+def save_plans(plans: Mapping[str, Plan], path: Path) -> None:
+    """Write to a temporary file, then swap it in, so a crash never leaves half a file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    data = {task_id: asdict(plan) for task_id, plan in plans.items()}
+    with temporary.open("w", encoding="utf-8") as file:
+        file.write(json.dumps(data, ensure_ascii=False, indent=1) + "\n")
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(temporary, path)
 
 
 @dataclass
