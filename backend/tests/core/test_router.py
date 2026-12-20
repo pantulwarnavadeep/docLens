@@ -256,6 +256,21 @@ def test_outages_are_transient_but_bad_requests_are_not():
         assert info.value.transient is transient
 
 
+def test_what_ended_the_attempt_decides_if_it_was_transient():
+    limited, bad = RateLimited("429", retry_after=2.0), ProviderError("400 invalid JSON")
+    for outcomes, transient in (
+        ([limited, bad], False),  # the wait was over; the model's reply was the failure
+        ([Retryable("503"), bad], False),
+        ([limited] * 4, True),
+        ([RateLimited("429", retry_after=999.0)], True),
+        ([RateLimited("429 tokens per day", 999.0, True)], True),
+    ):
+        r, _ = router([FakeModel("a", outcomes)], max_wait=60.0)
+        with pytest.raises(AllModelsFailed) as info:
+            r.generate(MESSAGES)
+        assert info.value.transient is transient
+
+
 def test_failed_requests_count_towards_the_daily_total():
     a = FakeModel("a", [Retryable("503"), "ok"])
     r, _ = router([a])

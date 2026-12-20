@@ -149,15 +149,15 @@ class Router:
                 except RateLimited as error:
                     self._count(model.name, int(estimate), 0)
                     attempts.append(Attempt(model.name, f"rate limited: {error}"))
-                    transient = True
                     can_wait = error.retry_after is not None and error.retry_after <= self.max_wait
                     if error.exhausted and not (can_wait and retry < self.max_retries):
                         until = self._clock() + (error.retry_after or QUOTA_RECHECK)
                         self._windows[model.name].exhausted_until = until
                         quota_spent = True
-                        break
+                        break  # makes the failure transient too
                     wait_for = error.retry_after or self.backoff * 2**retry
                     if wait_for > self.max_wait or retry == self.max_retries:
+                        transient = True
                         break
                     log.info("%s rate limited; waiting %.1f s", model.name, wait_for)
                     wait(wait_for)
@@ -165,8 +165,9 @@ class Router:
                 except ProviderError as error:
                     self._count(model.name, int(estimate), 0)
                     attempts.append(Attempt(model.name, f"error: {error}"))
-                    transient = transient or error.retryable
                     if not error.retryable or retry == self.max_retries:
+                        # What ended the attempt decides, not a limit waited out before it.
+                        transient = transient or error.retryable
                         break
                     wait(self.backoff * 2**retry)
                     continue
