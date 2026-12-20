@@ -7,6 +7,8 @@ export interface AppPage {
   app: string;
   title: string;
   ready: string;
+  /** JSON with the app's `version`, on the page's own server. */
+  versionUrl: string;
   ui: AppUi;
 }
 
@@ -15,6 +17,7 @@ export const APPS: AppPage[] = [
     app: 'fablecut',
     title: 'FableCut',
     ready: '#timelinePanel',
+    versionUrl: '/package.json',
     // Checked by hand against v1.24.0.
     ui: {
       userContent: [

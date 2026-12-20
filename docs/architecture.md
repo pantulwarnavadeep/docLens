@@ -127,6 +127,16 @@ clearly ahead of the next; otherwise the answer is `lost` or `unsure`. Locators 
 longer fit are renewed, with before and after in the healing log (`heal-log.ts`).
 `core/evals/locators.py` and `locators_live.py` measure it.
 
+### DevTools panel and tags (P3)
+
+`entrypoints/devtools` adds the panel, `entrypoints/tags-panel` draws it. It only shows
+things: its messages go through the background script to the content script, where
+`tagger.ts` does the work. `picker.ts` lets the user click an element without the app
+seeing the click, `tags.ts` stores tags per app and version and reads imported files. A
+tag holds what `resolve.ts` saves of an element, so it is found, refused and healed by the
+same rules. `core/evals/devtools.py` drives the panel inside the real DevTools window, for
+the tests and for `tag-eval` (`tags_live.py`).
+
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
 
 ## Code layout

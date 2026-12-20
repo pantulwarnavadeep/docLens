@@ -1,0 +1,123 @@
+/* The theme of DevTools, not of the system. Set here and not from the script: the build
+   turns light-dark() into variables that only these rules define. */
+:root {
+  font: 13px/1.45 system-ui, sans-serif;
+  color-scheme: light;
+}
+:root.dark {
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+}
+main {
+  padding: 10px 12px;
+  max-width: 760px;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+h1 {
+  font-size: 14px;
+  margin: 0;
+}
+p {
+  margin: 8px 0;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+button,
+label.button {
+  font: inherit;
+  padding: 3px 9px;
+  border-radius: 5px;
+  border: 1px solid #9ca3af;
+  background: light-dark(#fff, #374151);
+  color: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:focus-visible,
+label.button:focus-within {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+button.main,
+button[type='submit'] {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+button.danger {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+button.link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: light-dark(#2563eb, #93c5fd);
+}
+label.button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.tag-form {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+  max-width: 460px;
+}
+.tag-form label {
+  display: grid;
+  gap: 2px;
+}
+.tag-form p {
+  margin: 0;
+}
+.tag-form input,
+.tag-form textarea {
+  font: inherit;
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px solid #9ca3af;
+}
+.words {
+  overflow-wrap: anywhere;
+}
+.tags {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0;
+}
+.tags li {
+  display: grid;
+  gap: 3px;
+  padding: 8px 0;
+  border-top: 1px solid light-dark(#e5e7eb, #4b5563);
+  overflow-wrap: anywhere;
+}
+.muted {
+  color: light-dark(#4b5563, #9ca3af);
+}
+.error,
+.status.lost,
+.status.unsure {
+  color: light-dark(#b91c1c, #fca5a5);
+}
+.status.ready {
+  color: light-dark(#15803d, #86efac);
+}

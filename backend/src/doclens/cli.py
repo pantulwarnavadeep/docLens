@@ -212,6 +212,15 @@ def main() -> int:
     locate_parser.add_argument("--port", type=int, help="port for the app")
     locate_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
 
+    tag_parser = commands.add_parser(
+        "tag-eval", help="tag controls in the DevTools panel and check them after a reload"
+    )
+    tag_parser.add_argument("app", choices=guided)
+    tag_parser.add_argument("--extension", type=Path, default=EXTENSION_BUILD)
+    tag_parser.add_argument("--repo", type=Path, help="the app repo's root folder")
+    tag_parser.add_argument("--port", type=int, help="port for the app")
+    tag_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
+
     eval_parser = commands.add_parser("eval", help="grade retrieval and answers on a Q/A set")
     eval_parser.add_argument("app", choices=sorted(APPS))
     eval_parser.add_argument(
@@ -256,6 +265,8 @@ def main() -> int:
             return _map_eval(args, args.data_dir)
         if args.command == "locate-eval":
             return _locate_eval(args)
+        if args.command == "tag-eval":
+            return _tag_eval(args)
         if args.command == "guide-eval":
             return _guide_eval(args, args.data_dir)
         if args.command == "serve":
@@ -761,7 +772,9 @@ def _guide_eval(args: argparse.Namespace, data_dir: Path) -> int:
 
 
 @contextmanager
-def _scratch_app(source: Any, root: Path, args: argparse.Namespace) -> Iterator[tuple]:
+def _scratch_app(
+    source: Any, root: Path, args: argparse.Namespace, *, devtools: bool = False
+) -> Iterator[tuple]:
     """(browser, url, media): the app on an empty project, in a new browser with the extension."""
     import shutil
     import tempfile
@@ -772,7 +785,7 @@ def _scratch_app(source: Any, root: Path, args: argparse.Namespace) -> Iterator[
     try:
         media = source.make_media(folder / "media")
         with (
-            extension_browser(args.extension) as browser,
+            extension_browser(args.extension, devtools=devtools) as browser,
             source.serve(root, folder / "project", args.port or source.default_port) as url,
         ):
             page = browser.page
@@ -915,6 +928,63 @@ def _locate_eval(args: argparse.Namespace) -> int:
         )
     print(f"report             {report}")
     return 0
+
+
+def _tag_eval(args: argparse.Namespace) -> int:
+    """Tag controls in the panel of the real DevTools, reload, export, remove and import."""
+    import json
+    from datetime import datetime
+
+    from doclens.core.evals import tags_live as live
+    from doclens.core.evals.devtools import open_panel
+
+    source = LOCAL_APPS[args.app].registry
+    assert source is not None
+    root = _repo_root(args.app, args.repo)
+    if root is None:
+        return 1
+    results: list[live.Result] = []
+    try:
+        with _scratch_app(source, root, args, devtools=True) as (browser, url, media):
+            page, send = browser.page, lambda message: browser.send(url, message)
+            for state in source.screens(page, media):
+                if state == source.tag_state:
+                    break
+            with open_panel(browser) as panel:
+                results = live.tag_all(panel, source.tag_targets)
+                print(f"tagged {len(results)} controls in the panel", flush=True)
+                panel.reload_page()
+                live.check(panel, send, results, "after a reload")
+                file = send({"kind": "doclens:tag-export"})["file"]
+                leaked = source.secret in json.dumps(file)
+                live.remove_all(panel, results)
+                panel.import_file(json.dumps(file))
+                live.check(panel, send, results, "exported, removed, imported")
+    except Exception as error:  # the server, the browser or the extension failed
+        print(f"error: stopped: {error}", file=sys.stderr)
+        for r in results:
+            print(f"  {r.target.label}: {r.after}", file=sys.stderr)
+        return 1
+    stamp = datetime.now()
+    meta = {
+        "app": f"{args.app} {file['version']} (the version the tags were stored under)",
+        "date": stamp.isoformat(timespec="minutes"),
+        "user text found in the exported tags": "yes" if leaked else "none",
+    }
+    report = args.report_dir / f"{args.app}-{stamp:%Y%m%d-%H%M}-tags.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(live.render(results, meta), encoding="utf-8", newline="\n")
+    for r in results:
+        marks = ", ".join(
+            f"{c}: {r.after[c]}, {'right' if r.right[c] else 'WRONG'}" for c in r.after
+        )
+        print(f"{r.target.label:<22} {marks}; the app got {r.seen} events")
+    good = sum(r.ok() for r in results)
+    print(
+        f"{good} of {len(results)} tags right every time; version {file['version']}; leak: {leaked}"
+    )
+    print(f"report             {report}")
+    return 0 if good == len(results) and not leaked else 1
 
 
 def _serve(args: argparse.Namespace, data_dir: Path) -> int:

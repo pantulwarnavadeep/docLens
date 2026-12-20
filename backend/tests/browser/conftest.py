@@ -35,7 +35,7 @@ def browser():
     if problem and os.environ.get("DOCLENS_BROWSER_TESTS") != "1":
         pytest.skip(problem)
     assert problem is None, problem
-    with extension_browser(EXTENSION) as running:
+    with extension_browser(EXTENSION, devtools=True) as running:
         yield running
 
 

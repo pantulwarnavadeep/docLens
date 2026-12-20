@@ -10,6 +10,8 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from doclens.core.evals.tags_live import Target
+
 SECRET = "zqsecret"
 KEPT_MARKS = (
     *("timelinePanel", "ruler", "preview", "tcCurrent", "tracksContent", "btnSequences"),
@@ -118,6 +120,23 @@ def screens(page: Any, media: list[Path]) -> Iterator[str]:
         page.set_viewport_size({"width": width, "height": height})
         wait(700)
         yield f"Window {width} px wide"
+
+
+TAG_TARGETS = (
+    Target("Import media", "#btnImport"),
+    Target("Split at the playhead", "#btnSplit"),
+    Target("Export", "#btnExport"),
+    Target("Time ruler", "#ruler"),
+    Target("Preview picture", "#preview"),
+    Target("Lock track V1", '.track-head[data-track="V1"] .track-lock'),
+    Target("Color panel", '#sideTabs button[data-side="color"]'),
+    Target("My video clip", ".clip.c-video"),
+    Target("Start the export", "#btnStartExport", opener="#btnExport"),
+)
+"""Of every sort: header, toolbar, canvas, one of several alike, the user's own clip, and a
+button in a dialog. Picking must not press them; only the dialog's opener is clicked."""
+TAG_STATE = "Inspector, video clip"
+"""The screen of `screens` in which all of them are there."""
 
 
 _CORNER = {"x": 4, "y": 4}

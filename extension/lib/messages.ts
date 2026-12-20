@@ -1,5 +1,6 @@
 // Messages between the side panel and the content script, and the API's shapes.
 
+import type { Tag, TagFile } from './tags';
 import type { Saved } from './uimap/resolve';
 
 /** One thing to do before a control is on screen, such as opening its dialog. */
@@ -101,7 +102,64 @@ export type ToPage =
   /** What to keep of these elements of the last map (all, without `ids`). */
   | { kind: 'doclens:save'; ids?: string[] }
   /** Find saved elements again. With `log`, repairs are written to the healing log. */
-  | { kind: 'doclens:find'; saved: Saved[]; log?: boolean };
+  | { kind: 'doclens:find'; saved: Saved[]; log?: boolean }
+  | ToTagger;
+
+/** From the DevTools panel. */
+export type ToTagger =
+  /** Let the user pick an element. A PickEvent follows. */
+  | { kind: 'doclens:tag-pick'; on: boolean }
+  | { kind: 'doclens:tag-list' }
+  | { kind: 'doclens:tag-save'; tag: Tag }
+  | { kind: 'doclens:tag-edit'; id: string; words: Pick<Tag, 'label' | 'task' | 'notes'> }
+  | { kind: 'doclens:tag-remove'; id: string }
+  /** Point at it; without an id, take the cursor away. */
+  | { kind: 'doclens:tag-show'; id?: string }
+  | { kind: 'doclens:tag-export' }
+  | { kind: 'doclens:tag-import'; json: string }
+  | { kind: 'doclens:tag-copy'; from: string };
+
+export interface Picked {
+  saved: Saved;
+  /** For the user: which element it is. */
+  words: string;
+  name: string;
+}
+
+/** From the content script to the panel, once the user clicked or pressed Escape. */
+export type PickEvent = { kind: 'doclens:picked' } & ({ picked: Picked } | { error: string } | { cancelled: true });
+
+export interface TagState {
+  id: string;
+  label: string;
+  task: string;
+  notes: string;
+  words: string;
+  where: string[];
+  /** `ready`: can be used now. `hidden`: in the page, but out of sight or covered.
+   * `unsure`: several fit. `lost`: not in the page now. */
+  status: 'ready' | 'hidden' | 'unsure' | 'lost';
+  /** The page had changed, and what is kept of the element was renewed since it was loaded. */
+  healed: boolean;
+}
+
+export interface TagList {
+  app: string;
+  version: string;
+  tags: TagState[];
+  /** How many tags other versions of the app have. */
+  others: Record<string, number>;
+}
+
+export type TagReply = { ok: true; count?: number; drawn?: Drawn } | { error: string };
+export type TagExport = { file: TagFile } | { error: string };
+
+/** DevTools pages cannot reach tabs, so the background script passes their messages on. */
+export interface Relay {
+  kind: 'doclens:relay';
+  tab: number;
+  message: ToTagger;
+}
 
 export interface PingReply {
   app: string | null;

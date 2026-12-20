@@ -25,12 +25,13 @@ export class LiveMap {
     for (const kind of EVENTS) window.addEventListener(kind, changed, { capture: true, passive: true });
   }
 
-  take(): Snapshot {
+  /** `areas`: also the parts of the page that are no controls. */
+  take(areas = false): Snapshot {
     this.watch(document);
     this.note(this.observer.takeRecords());
     if (this.changed) this.revision++;
     this.changed = false;
-    this.last = snapshot(this.app, this.ui, document, this.revision);
+    this.last = snapshot(this.app, this.ui, document, this.revision, areas);
     return this.last;
   }
 

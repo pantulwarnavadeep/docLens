@@ -14,6 +14,7 @@ export const OVERLAY = 'doclens-guide';
 
 const HEADING = 'h1,h2,h3,h4,h5,h6,legend,[role="heading"]';
 const DIALOG = 'dialog,[role="dialog"],[role="alertdialog"]';
+const NO_AREA = 'html,head,head *,body,script,style,template,noscript,datalist,option,optgroup,label';
 const NO_BOX: Box = { x: 0, y: 0, w: 0, h: 0 };
 const NO_UI: AppUi = { userContent: [], userNames: [], labels: [], rows: [], selectedClass: [] };
 
@@ -23,6 +24,12 @@ export interface Snapshot {
   map: UiMap;
   /** From a snapshot id to its element. */
   byId: Map<string, Element>;
+}
+
+/** A part of the page that is no control, but has something to be found by. */
+function isArea(e: Element): boolean {
+  const html = e.namespaceURI === 'http://www.w3.org/1999/xhtml';
+  return html && e.matches('[id],[aria-label]') && !e.matches(NO_AREA) && !e.closest(NATIVE);
 }
 
 function kindOf(e: Element, ui: AppUi): Kind | null {
@@ -123,7 +130,7 @@ function describe(
   const named = ctx.namer.name(e, kind, nearbyText);
   const about: About = {
     kind,
-    role: kind === 'frame' ? 'frame' : roleOf(e),
+    role: kind === 'frame' ? 'frame' : kind === 'area' ? (e.getAttribute('role') ?? 'area') : roleOf(e),
     ...named,
     tag: e.localName,
     state: stateOf(e, ctx.ui),
@@ -166,7 +173,13 @@ function countTwins(found: About[]): void {
 /** 0 can be used now, 1 is covered, 2 is scrolled away, 3 is hidden. */
 export const distance = (a: About) => (!a.visible ? 3 : !a.inViewport ? 2 : a.covered ? 1 : 0);
 
-export function snapshot(app: string | null = null, ui: AppUi = NO_UI, doc: Document = document, revision = 0): Snapshot {
+export function snapshot(
+  app: string | null = null,
+  ui: AppUi = NO_UI,
+  doc: Document = document,
+  revision = 0,
+  areas = false,
+): Snapshot {
   const started = performance.now();
   startPaths();
   const view = { w: doc.defaultView?.innerWidth ?? 0, h: doc.defaultView?.innerHeight ?? 0 };
@@ -181,7 +194,7 @@ export function snapshot(app: string | null = null, ui: AppUi = NO_UI, doc: Docu
         omitted.sensitive++;
         continue;
       }
-      const kind = kindOf(e, ui);
+      const kind = kindOf(e, ui) ?? (areas && isArea(e) ? 'area' : null);
       if (kind) found.push({ element: e, about: describe(e, kind, frameShown, ctx) });
       const shadow = shadowOf(e);
       if (shadow) walk(shadow, frameShown);

@@ -16,6 +16,7 @@ from doclens.apps.fablecut import states as _states
 from doclens.apps.fablecut.areas import AREA_RULES_VERSION, classify_area
 from doclens.apps.fablecut.server import running
 from doclens.apps.fablecut.sources import APP, load_pages
+from doclens.core.evals.tags_live import Target
 from doclens.core.guide.targets import AppHints
 from doclens.core.registry import Registry
 from doclens.core.schemas import UIEntry
@@ -46,6 +47,10 @@ class RegistrySource:
     """Part of every name `screens` gives: user text that must not be in a map."""
     kept_marks: tuple[str, ...] = ()
     """Ids and data attributes the extension's `ui` entry for this app relies on."""
+    tag_targets: tuple[Target, ...] = ()
+    """Controls to tag in the DevTools panel, for checking that tags last."""
+    tag_state: str = ""
+    """The screen of `screens` that has them all."""
 
 
 @dataclass(frozen=True)
@@ -81,5 +86,7 @@ FABLECUT = LocalApp(
         screens=_states.screens,
         secret=_states.SECRET,
         kept_marks=_states.KEPT_MARKS,
+        tag_targets=_states.TAG_TARGETS,
+        tag_state=_states.TAG_STATE,
     ),
 )

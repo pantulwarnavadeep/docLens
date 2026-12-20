@@ -103,9 +103,11 @@ class Browser:
 
 @contextmanager
 def extension_browser(
-    extension_dir: Path, *, headless: bool = True, channel: str = "chromium"
+    extension_dir: Path, *, headless: bool = True, channel: str = "chromium", devtools: bool = False
 ) -> Iterator[Browser]:
-    """A browser with the built extension loaded, and one page, on a throwaway profile."""
+    """A browser with the built extension loaded, and one page, on a throwaway profile.
+
+    `devtools` opens the DevTools window with the page (see devtools.py)."""
     from playwright.sync_api import sync_playwright
 
     if not (extension_dir / "manifest.json").exists():
@@ -122,6 +124,7 @@ def extension_browser(
             args=[
                 f"--disable-extensions-except={extension_dir}",
                 f"--load-extension={extension_dir}",
+                *(["--auto-open-devtools-for-tabs"] if devtools else []),
             ],
         )
         try:

@@ -129,6 +129,25 @@ controls of the same 26 states, changes or reloads the page, and counts which ar
 uv run doclens locate-eval fablecut --repo <FableCut clone>
 ```
 
+### Tag a control by hand
+
+Open FableCut, press F12 and choose the **DocLens** tab (it may be behind `»`).
+
+1. Press **Pick an element** and click a control in the page. The click does not reach
+   FableCut, so an open menu stays open and nothing is pressed. Esc stops.
+   Or select an element in Elements and press **Use the one selected in Elements**.
+2. Give it a label, the docs concept or task it belongs to, and notes, then save.
+3. After a reload the list says which tags were found. **Show** points at one.
+
+Tags are stored on this machine, for each FableCut version. **Export** and **Import** use a
+JSON file. Answers do not use tags yet; that comes with the doc-to-UI matcher (P5).
+
+This tags nine controls in the real panel, reloads, and checks where each tag points:
+
+```sh
+uv run doclens tag-eval fablecut --repo <FableCut clone>
+```
+
 ## Checks
 
 CI runs these in `backend/`:

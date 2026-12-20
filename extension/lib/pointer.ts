@@ -6,6 +6,7 @@
 // resizing and layout changes keep it on the control.
 
 import type { Drawn } from './messages';
+import { originOf } from './uimap/tree';
 
 const STYLE = `
 :host { all: initial; }
@@ -137,7 +138,9 @@ export class Pointer {
         this.cursor.style.display = 'none';
         return;
       }
-      const r = target.getBoundingClientRect();
+      const box = target.getBoundingClientRect();
+      const o = originOf(target); // of the frame it is in
+      const r = new DOMRect(box.x + o.x, box.y + o.y, box.width, box.height);
       const pad = 3;
       Object.assign(this.ring.style, {
         left: `${r.left - pad}px`,

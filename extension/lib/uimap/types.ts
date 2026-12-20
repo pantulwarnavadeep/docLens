@@ -26,7 +26,8 @@ export interface ElementState {
   pressed?: boolean;
 }
 
-export type Kind = 'control' | 'heading' | 'dialog' | 'canvas' | 'frame';
+/** `area`: another part of the page that has an id or a label. Only there when asked for. */
+export type Kind = 'control' | 'heading' | 'dialog' | 'canvas' | 'frame' | 'area';
 
 export interface UiElement {
   /** Valid for this snapshot only. */
