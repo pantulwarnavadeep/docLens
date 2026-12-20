@@ -1,5 +1,16 @@
 // Messages between the side panel and the content script, and the API's shapes.
 
+/** One thing to do before a control is on screen, such as opening its dialog. */
+export interface Reach {
+  label: string;
+  /** null: nothing to point at; `missing` says what is needed. */
+  selector: string | null;
+  action: string;
+  /** CSS that matches once this has been done. */
+  done: string | null;
+  missing: string | null;
+}
+
 export interface Step {
   instruction: string;
   citations: number[];
@@ -11,6 +22,8 @@ export interface Step {
   shortcut: string | null;
   menu_path: string[] | null;
   destructive: boolean;
+  /** What to do first when the control is not on screen, in order. */
+  reach?: Reach[];
 }
 
 export interface Source {
@@ -44,6 +57,13 @@ export interface Rect {
   height: number;
 }
 
+/** What the overlay drew: is it visible, the ring's box, the arrow's tip. */
+export interface Drawn {
+  shown: boolean;
+  ring: Rect;
+  tip: { x: number; y: number };
+}
+
 /** What the content script did for one step. */
 export type PointResult =
   | {
@@ -51,19 +71,28 @@ export type PointResult =
       method: 'selector' | 'name';
       /** The element's own box. */
       rect: Rect;
-      /** What the overlay drew: is it visible, the ring's box, the arrow's tip. */
-      drawn: { shown: boolean; ring: Rect; tip: { x: number; y: number } };
+      drawn: Drawn;
       ambiguous: boolean;
       labelMatch: boolean;
       scrolled: boolean;
     }
+  /** The control is hidden, so the cursor shows what to click first. It moves on by itself. */
+  | { status: 'opener'; label: string; action: string; selector: string; drawn: Drawn }
   | { status: 'keys'; keys: string }
   | { status: 'not_found'; reason: string }
   | { status: 'text_only'; reason: string };
 
+/** Reply to doclens:start: the step the cursor started at. */
+export interface StartReply {
+  index: number;
+  result: PointResult;
+}
+
 export type ToPage =
   | { kind: 'doclens:ping' }
   | { kind: 'doclens:point'; step: Step }
+  /** Show the first step that has something to point at. */
+  | { kind: 'doclens:start'; steps: Step[] }
   | { kind: 'doclens:clear' };
 
 export interface PingReply {

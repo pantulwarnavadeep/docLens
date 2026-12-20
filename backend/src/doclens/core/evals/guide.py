@@ -59,6 +59,7 @@ class Task:
 
 def load_tasks(path: Path) -> list[Task]:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
+    everywhere = tuple(data.get("also_ok", ()))
     tasks, seen = [], set()
     for raw in data.get("task", []):
         steps = tuple(tuple(group) for group in raw.get("steps", []))
@@ -68,7 +69,7 @@ def load_tasks(path: Path) -> list[Task]:
             kind=raw.get("kind", "single"),
             question=raw["question"],
             steps=steps,
-            also_ok=tuple(raw.get("also_ok", ())),
+            also_ok=(*raw.get("also_ok", ()), *everywhere),
             viewport=(int(viewport[0]), int(viewport[1])) if viewport else None,
             setup=tuple(raw.get("setup", ())),
             context=raw.get("context"),
@@ -97,11 +98,12 @@ class StepOutcome:
     ui_id: str | None
     instruction: str
     status: str
-    """pointed, keys, not_found, text_only, or error."""
+    """pointed, opener (the cursor shows what to open first), keys, not_found, text_only,
+    or error."""
     method: str | None = None
     """selector or name, when pointed."""
     on_target: bool | None = None
-    """Pointed: shown, tip on the control's own element, ring around it."""
+    """Cursor drawn: shown, tip on the control's (or the opener's) own element, ring around it."""
     label_match: bool | None = None
     scrolled: bool = False
     available: bool | None = None
@@ -115,7 +117,13 @@ class StepOutcome:
 
     @property
     def drew(self) -> bool:
+        """The cursor was drawn as being on the step's own control."""
         return self.status == "pointed"
+
+    @property
+    def cursor(self) -> bool:
+        """The user saw a cursor, on the control or on what to open first."""
+        return self.status in ("pointed", "opener") and bool(self.on_target)
 
     @property
     def correct(self) -> bool:
@@ -180,6 +188,8 @@ class TaskResult:
     task: Task
     plan: Plan
     steps: list[StepOutcome] = field(default_factory=list)
+    start: StepOutcome | None = None
+    """What the user saw right after asking, before doing anything."""
 
     @property
     def targeted(self) -> list[StepOutcome]:
@@ -206,7 +216,11 @@ class TaskResult:
     def wrong_cursor(self) -> bool:
         """A cursor drawn off its control, or on a control the task does not list."""
         wrong = self.wrong
-        return any(s.drew and (not s.on_target or s in wrong) for s in self.steps)
+        return any(
+            (s.drew and (not s.on_target or s in wrong))
+            or (s.status == "opener" and not s.on_target)
+            for s in self.steps
+        )
 
     @property
     def rejected(self) -> bool:
@@ -265,6 +279,10 @@ class GuideSummary:
     """Expected steps with an available control that were shown correctly."""
     honesty: float | None
     """Steps whose control was not available that drew no cursor."""
+    cursor_at_start: float | None
+    """Supported questions that show a cursor, on the right thing, as soon as they are asked."""
+    cursor_ever: float | None
+    """Supported questions that show one at any step."""
     shown_as: dict[str, int]
     scrolled: int
     destructive_flagged: str
@@ -289,7 +307,11 @@ def summarise(results: Sequence[TaskResult], mode: str) -> GuideSummary:
     identified = sum(i is not None for r in supported for i in r.matched())
     targeted = [s for r in results for s in r.targeted]
     wrong = sum(len(r.wrong) for r in results)
-    drawn = [s for r in results for s in r.steps if s.drew]
+    drawn = [s for r in results for s in r.steps if s.drew or s.status == "opener"]
+    # A question that was declined has no start, and the user saw no cursor for it.
+    asked = supported if any(r.start for r in supported) else []
+    at_start = [r for r in asked if r.start and r.start.cursor]
+    ever = [r for r in asked if r in at_start or any(s.cursor for s in r.steps)]
     expected_available = [
         r.steps[i]
         for r in supported
@@ -302,6 +324,8 @@ def summarise(results: Sequence[TaskResult], mode: str) -> GuideSummary:
         for s in r.steps:
             if s.drew:
                 shown_as[f"dom-{s.method}" if s.on_target else "pointed-off-target"] += 1
+            elif s.status == "opener":
+                shown_as["opener" if s.on_target else "opener-off-target"] += 1
             else:
                 shown_as[s.status] += 1
     by_kind: dict[str, str] = {}
@@ -324,6 +348,8 @@ def summarise(results: Sequence[TaskResult], mode: str) -> GuideSummary:
         cursor_accuracy=_rate(sum(bool(s.on_target) for s in drawn), len(drawn)),
         pointing_recall=_rate(sum(s.correct for s in expected_available), len(expected_available)),
         honesty=_rate(sum(not s.drew for s in unavailable), len(unavailable)),
+        cursor_at_start=_rate(len(at_start), len(asked)),
+        cursor_ever=_rate(len(ever), len(asked)),
         shown_as=dict(sorted(shown_as.items())),
         scrolled=sum(s.scrolled for r in results for s in r.steps),
         destructive_flagged=f"{len(destructive)} steps, all flagged" if destructive else "none",
@@ -392,7 +418,9 @@ def render(results: Sequence[TaskResult], meta: Mapping[str, Any], mode: str) ->
         f"| Complete task success | {_pct(s.success)} |",
         f"| Control identification (expected steps named, in order) | {_pct(s.identification)} |",
         f"| Step correctness (planned controls expected or allowed) | {_pct(s.step_correctness)} |",
-        f"| Cursor positioning accuracy (cursors on their control) | {_pct(s.cursor_accuracy)} |",
+        f"| **Cursor shown as soon as the question is answered** | {_pct(s.cursor_at_start)} |",
+        f"| **Cursor shown at any step** | {_pct(s.cursor_ever)} |",
+        f"| Cursor accuracy, when one is drawn | {_pct(s.cursor_accuracy)} |",
         f"| Pointing recall (available expected controls shown) | {_pct(s.pointing_recall)} |",
         f"| No cursor when the control is unavailable | {_pct(s.honesty)} |",
         f"| Unsupported questions rejected | {_pct(s.rejection)} |",
@@ -416,8 +444,8 @@ def render(results: Sequence[TaskResult], meta: Mapping[str, Any], mode: str) ->
         "|---|---|",
         *(f"| {k} | {v} |" for k, v in s.shown_as.items()),
         "",
-        "| Task | Kind | Result | Plan | Steps | Wrong targets |",
-        "|---|---|---|---|---|---|",
+        "| Task | Kind | Result | Plan | On asking | Steps | Wrong targets |",
+        "|---|---|---|---|---|---|---|",
     ]
     for r in results:
         matched = r.matched()
@@ -427,7 +455,10 @@ def render(results: Sequence[TaskResult], meta: Mapping[str, Any], mode: str) ->
         cells = "; ".join(_step_cell(step) for step in r.steps) or "-"
         wrong = ", ".join(s.ui_id for s in r.wrong if s.ui_id) or "-"
         verdict = "pass" if r.success else "FAIL"
-        lines.append(f"| {r.task.id} | {r.task.kind} | {verdict} | {plan} | {cells} | {wrong} |")
+        start = _step_cell(r.start) if r.start else "-"
+        lines.append(
+            f"| {r.task.id} | {r.task.kind} | {verdict} | {plan} | {start} | {cells} | {wrong} |"
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -445,6 +476,7 @@ def write_json(
                 "success": r.success,
                 "matched": r.matched(),
                 "steps": [asdict(s) for s in r.steps],
+                "start": asdict(r.start) if r.start else None,
             }
             for r in results
         ],

@@ -1,6 +1,6 @@
 # Step B: Restructure plan for FableCut
 
-Status: approved 2026-12-18. D0-D4 done; D5 (Guide mode) built; extension evaluated on all 49 tasks, model plans complete for both models (120B 44/49, 20B 42/49), waiting for review. D6 (Auto mode) not started.
+Status: approved 2026-12-18. D0-D4 done; D5 (Guide mode) built; extension evaluated on all 49 tasks, model plans complete for both models (120B 44/49, 20B 42/49); cursor visibility fixed after user testing (#105-#110), waiting for review. D6 (Auto mode) not started.
 
 The FableCut clone lives outside this repo at
 `A:\external\FableCut-main\FableCut-main` (version 1.24.0) and is never committed.

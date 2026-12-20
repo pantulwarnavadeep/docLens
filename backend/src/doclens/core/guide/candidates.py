@@ -6,18 +6,26 @@ question. Scoring is plain word overlap, so it is cheap and predictable:
 
 - words of the question found in a control's label count most, then words found
   in its description or menu path;
+- a label with no words in it ("S", "+V", "?") is scored by the start of its
+  description instead;
 - a control whose label or shortcut appears in the retrieved excerpts gets a
   bonus, so the controls the docs talk about are kept even when the question
-  uses other words.
+  uses other words;
+- when a button that opens a small dialog ranks high, the dialog's controls come
+  with it, since the next steps happen there.
 """
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from doclens.core.answer.terms import normalise
 from doclens.core.schemas import UIEntry
 
 LIMIT = 40
+SMALL_DIALOG = 8
+"""A dialog with at most this many controls is offered whole. Larger ones must score."""
+OPENERS = 3
+"""How many of the best-ranked openers bring their dialog along."""
 
 _STOP = frozenset(
     [
@@ -94,18 +102,19 @@ def words(text: str) -> set[str]:
     }
 
 
-def _label_phrase(label: str) -> str:
+def phrase(label: str) -> str:
+    """The label's words and digits, without icons or punctuation."""
     return " ".join(_WORD.findall(normalise(label)))
 
 
 def score(entry: UIEntry, question: set[str], excerpts: str, raw_excerpts: str = "") -> float:
     """`excerpts` is the excerpt text reduced to words; `raw_excerpts` keeps key symbols."""
-    label = words(entry.label)
+    label = words(entry.label) or words(re.split(r"[(;:\u2014]", entry.description or "")[0])
     path = [p for p in entry.menu_path or [] if p.lower() not in _SKIP_PATH]
     other = words(" ".join([entry.description or "", *path])) - label
     total = 3.0 * len(label & question) + 1.0 * len(other & question)
-    phrase = _label_phrase(entry.label)
-    if len(phrase) >= 3 and re.search(rf"\b{re.escape(phrase)}\b", excerpts):
+    name = phrase(entry.label)
+    if len(name) >= 3 and re.search(rf"\b{re.escape(name)}\b", excerpts):
         total += 2.0
     if entry.shortcut and len(entry.shortcut) >= 3 and normalise(entry.shortcut) in raw_excerpts:
         total += 1.0
@@ -120,8 +129,12 @@ def candidates(
     excerpt_texts: Iterable[str],
     defaults: Mapping[str, str] | None = None,
     limit: int = LIMIT,
+    opener: Callable[[UIEntry], str | None] | None = None,
 ) -> list[UIEntry]:
-    """The best-scoring controls for the question, best first; ties keep registry order."""
+    """The best-scoring controls for the question, best first; ties keep registry order.
+
+    `opener` gives the id of the control that opens the dialog an entry is in.
+    """
     defaults = defaults or {}
     asked = words(question)
     raw = normalise("\n".join(excerpt_texts))
@@ -133,4 +146,25 @@ def candidates(
         if value > 0:
             scored.append((-value, position, entry))
     scored.sort(key=lambda item: (item[0], item[1]))
-    return [entry for _, _, entry in scored[:limit]]
+    best = [entry for _, _, entry in scored[:limit]]
+    return _with_dialogs(best, entries, opener)[:limit] if opener else best
+
+
+def _with_dialogs(
+    best: Sequence[UIEntry],
+    entries: Sequence[UIEntry],
+    opener: Callable[[UIEntry], str | None],
+) -> list[UIEntry]:
+    inside: dict[str, list[UIEntry]] = {}
+    for entry in entries:
+        opened_by = opener(entry)
+        if opened_by and entry.expected_selector:
+            inside.setdefault(opened_by, []).append(entry)
+    small = {i: es for i, es in inside.items() if len(es) <= SMALL_DIALOG}
+    leading = [e.ui_id for e in best if e.ui_id in small][:OPENERS]
+    chosen: dict[str, UIEntry] = {}
+    for entry in best:
+        chosen.setdefault(entry.ui_id, entry)
+        for child in small[entry.ui_id] if entry.ui_id in leading else ():
+            chosen.setdefault(child.ui_id, child)
+    return list(chosen.values())

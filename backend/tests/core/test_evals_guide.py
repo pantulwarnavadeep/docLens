@@ -103,6 +103,32 @@ def test_unsupported_and_canvas():
     assert not TaskResult(CANVAS, Plan("not_in_docs"), []).success
 
 
+def test_an_opener_is_a_cursor_but_not_a_pointed_control():
+    opener = StepOutcome("exportRangeSel", "x", "opener", on_target=True, available=False)
+    shown = TaskResult(EXPORT, ANSWERED, [pointed("btnExport"), opener], start=opener)
+    assert shown.success and opener.cursor and not opener.drew
+    off = StepOutcome("exportRangeSel", "x", "opener", on_target=False, available=False)
+    assert not TaskResult(EXPORT, ANSWERED, [pointed("btnExport"), off]).success
+    # The control was there, so showing the way to it is a miss.
+    late = StepOutcome("exportRangeSel", "x", "opener", on_target=True, available=True)
+    assert not TaskResult(EXPORT, ANSWERED, [pointed("btnExport"), late]).success
+
+
+def test_cursor_rates_count_supported_questions_only():
+    text = StepOutcome(None, "Select it.", "text_only")
+    keys = StepOutcome("key:editing:s", "x", "keys")
+    results = [
+        TaskResult(SPLIT, ANSWERED, [pointed("btnSplit")], start=pointed("btnSplit")),
+        TaskResult(SPLIT, ANSWERED, [text, pointed("btnSplit")], start=text),
+        TaskResult(SPLIT, ANSWERED, [keys], start=keys),
+        TaskResult(SPLIT, Plan("not_in_docs"), []),  # declined: no cursor either
+        TaskResult(DVD, Plan("not_in_docs"), []),
+    ]
+    s = summarise(results, "model")
+    assert s.cursor_at_start == 1 / 4 and s.cursor_ever == 2 / 4
+    assert "Cursor shown as soon as" in render(results, {"app": "x"}, "model")
+
+
 def test_model_summary():
     results = [
         TaskResult(SPLIT, ANSWERED, [pointed("btnSplit"), pointed("btnExport")]),

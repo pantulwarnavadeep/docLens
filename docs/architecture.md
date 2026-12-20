@@ -83,7 +83,10 @@ registry controls whose labels and descriptions best match the question and the
 retrieved excerpts (`candidates.py`, word overlap). One model call returns the
 answer plus steps; each step names one of those controls or "none", and the JSON
 schema allows only those ids. Code checks again: a step must name its control by
-label or shortcut, or it loses the cursor and is shown as text.
+label or shortcut, or it loses the cursor and is shown as text. `targets.py` then
+settles what the cursor is drawn on: the button behind a shortcut, a control the
+step names without targeting it, and the route to a hidden one (written per app in
+`apps/<app>/reach.py`).
 
 `core/serve` is the local API the extension calls: Python's threaded stdlib
 server on 127.0.0.1 with a token, a Host check and an extension-only origin
@@ -94,7 +97,9 @@ The extension (`extension/`, WXT + React, Chrome and Edge) has a side panel that
 asks the API, and a content script that finds each step's control in the live
 page (registry selector, or a unique accessible name if it has none, then the
 shortcut) and
-draws a cursor and ring over it in a closed shadow root. It never clicks or
+draws a cursor and ring over it in a closed shadow root. While the control is
+hidden the cursor is on the next thing to open, and it moves on when the user has
+opened it (`lib/route.ts`, `lib/guide.ts`). It never clicks or
 types, never reads input values, and skips password and payment fields.
 
 `core/evals/guide.py` and `guide_live.py` run the scripted tasks in Playwright's

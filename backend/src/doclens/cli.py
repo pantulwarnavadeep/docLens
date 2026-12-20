@@ -181,6 +181,12 @@ def main() -> int:
     guide_eval_parser.add_argument("--repo", type=Path, help="the app repo's root folder")
     guide_eval_parser.add_argument("--port", type=int, help="port for the app")
     guide_eval_parser.add_argument("--headed", action="store_true", help="show the browser")
+    guide_eval_parser.add_argument(
+        "--browser",
+        choices=("chromium", "chrome", "msedge"),
+        default="chromium",
+        help="browser to drive; recent Chrome and Edge may refuse to load the extension",
+    )
     guide_eval_parser.add_argument("--only", nargs="+", help="task ids to run")
     guide_eval_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
     _model_args(guide_eval_parser)
@@ -450,7 +456,8 @@ def _engine(args: argparse.Namespace, data_dir: Path, retriever, guide: bool = F
     options = {"top_k": args.top, "min_score": min_score}
     if guide:
         entries, defaults = _registry_for_guide(args.app, data_dir)
-        engine = GuideEngine(retriever, router, title, entries, defaults, **options)
+        hints = LOCAL_APPS[args.app].registry.hints
+        engine = GuideEngine(retriever, router, title, entries, defaults, hints=hints, **options)
     else:
         engine = AnswerEngine(retriever, router, title, **options)
     return engine, [m.name for m in router.chain]
@@ -615,7 +622,12 @@ def _guide_eval(args: argparse.Namespace, data_dir: Path) -> int:
         summarise,
     )
     from doclens.core.evals.guide import write_json as write_guide_json
-    from doclens.core.evals.guide_live import extension_browser, fresh_app, run_task
+    from doclens.core.evals.guide_live import (
+        extension_browser,
+        fresh_app,
+        run_task,
+        start_task,
+    )
     from doclens.providers.config import ConfigError
 
     if args.resume and not args.model:
@@ -671,16 +683,20 @@ def _guide_eval(args: argparse.Namespace, data_dir: Path) -> int:
     shots = data_dir / "evals" / f"{stem}-shots"
     results = []
     try:
-        with extension_browser(args.extension, headless=not args.headed) as browser:
+        with extension_browser(
+            args.extension, headless=not args.headed, channel=args.browser
+        ) as browser:
             for task in tasks:
                 plan = plans[task.id]
                 serve = lambda folder: source.serve(root, folder, port)  # noqa: E731
                 with fresh_app(browser, serve, source.ready_selector, task) as url:
+                    start = start_task(browser, url, task, plan.steps, shots)
                     outcomes = run_task(browser, url, task, plan.steps, shots)
-                result = TaskResult(task, plan, outcomes)
+                result = TaskResult(task, plan, outcomes, start)
                 results.append(result)
                 verdict = "pass" if result.success else "FAIL"
-                print(f"{task.id}: {verdict} {[o.status for o in outcomes]}", flush=True)
+                seen = start.status if start else "-"
+                print(f"{task.id}: {verdict} {seen} {[o.status for o in outcomes]}", flush=True)
     except Exception as error:  # the server, the browser or the extension failed
         print(f"error: live run failed: {error}", file=sys.stderr)
         return 1
@@ -691,7 +707,7 @@ def _guide_eval(args: argparse.Namespace, data_dir: Path) -> int:
         "coverage": f"{len(tasks)} of {total} tasks"
         + ("" if len(tasks) == total else " (PARTIAL)"),
         "plans": Path(plans_note).name if not args.oracle else plans_note,
-        "browser": "Playwright Chromium, headless" if not args.headed else "Playwright Chromium",
+        "browser": args.browser + ("" if args.headed else ", headless"),
     }
     report = args.report_dir / f"{stem}.md"
     report.parent.mkdir(parents=True, exist_ok=True)
@@ -702,6 +718,8 @@ def _guide_eval(args: argparse.Namespace, data_dir: Path) -> int:
         "success",
         "identification",
         "step_correctness",
+        "cursor_at_start",
+        "cursor_ever",
         "cursor_accuracy",
         "pointing_recall",
         "honesty",

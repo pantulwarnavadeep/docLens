@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, checkApiUrl, guide, health, loadSettings, saveSettings, type Settings } from '@/lib/api';
 import { APPS } from '@/lib/apps';
-import type { GuideReply, PingReply, PointResult, Step, ToPage } from '@/lib/messages';
+import type { GuideReply, PingReply, PointResult, StartReply, Step, ToPage } from '@/lib/messages';
 
 async function activeTab(): Promise<number | null> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
@@ -34,6 +34,8 @@ function describe(result: PointResult | undefined, step: Step): string {
   switch (result.status) {
     case 'pointed':
       return result.labelMatch ? 'Pointing at it.' : 'Pointing at it (its label differs from the docs).';
+    case 'opener':
+      return `Pointing at what to ${result.action} first: ${result.label}. Then the cursor moves here.`;
     case 'keys':
       return `Press ${result.keys}.`;
     case 'text_only':
@@ -120,12 +122,21 @@ export default function App() {
     try {
       const result = await guide(settings, page.app, question.trim());
       setReply(result);
-      if (result.steps.length > 0) await show(0, result.steps);
+      if (result.steps.length > 0) await start(result.steps);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong.');
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Start at the first step with something to point at; earlier ones are shown with it. */
+  async function start(steps: Step[]) {
+    const reply = await toPage<StartReply>({ kind: 'doclens:start', steps });
+    const index = reply?.index ?? 0;
+    const result: PointResult = reply?.result ?? { status: 'not_found', reason: 'the page did not answer' };
+    setCurrent(index);
+    setResults({ [index]: result });
   }
 
   async function show(index: number, steps = reply?.steps ?? []) {

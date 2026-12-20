@@ -218,6 +218,8 @@ const head =
   `<button type="button" class="track-id"></button>` +
   `<button type="button" class="track-lock"></button>` +
   `<button type="button" class="track-solo">S</button>`;
+div.className = `clip c-${c.kind}`;
+els.playhead.style.left = "0px";
 """
 
 PUBLISHED_IDS = {

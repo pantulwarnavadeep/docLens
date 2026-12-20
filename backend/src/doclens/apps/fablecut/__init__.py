@@ -9,10 +9,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from doclens.apps.fablecut import reach as _reach
 from doclens.apps.fablecut import registry as _registry
 from doclens.apps.fablecut.areas import AREA_RULES_VERSION, classify_area
 from doclens.apps.fablecut.server import running
 from doclens.apps.fablecut.sources import APP, load_pages
+from doclens.core.guide.targets import AppHints
 from doclens.core.registry import Registry
 from doclens.core.schemas import UIEntry
 from doclens.core.storage.pages import Page
@@ -32,6 +34,8 @@ class RegistrySource:
     """Run the app from the repo with a test data folder on a port; yields its URL."""
     ready_selector: str
     default_port: int
+    hints: AppHints
+    """How to get to controls that are not on screen."""
 
 
 @dataclass(frozen=True)
@@ -62,5 +66,6 @@ FABLECUT = LocalApp(
         serve=running,
         ready_selector="#timelinePanel",
         default_port=7787,
+        hints=_reach.HINTS,
     ),
 )

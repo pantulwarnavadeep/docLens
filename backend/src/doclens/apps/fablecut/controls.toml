@@ -43,3 +43,23 @@ area = "timeline"
 description = "Solo track (mute all others)"
 selector = '.track-head[data-track="{track}"] .track-solo'
 anchor = 'class="track-solo'
+
+# Things on the timeline that steps talk about ("select the clip", "move the playhead").
+
+[[control]]
+ui_id = "timeline:clip"
+label = "Clip"
+type = "other"
+area = "timeline"
+description = "A clip on the timeline: click to select it"
+selector = '.clip[data-id]'
+anchor = 'div.className = `clip c-'
+
+[[control]]
+ui_id = "timeline:playhead"
+label = "Playhead"
+type = "other"
+area = "timeline"
+description = "The red line on the timeline that marks the current time"
+selector = '#playhead .playhead-cap'
+anchor = 'els.playhead'

@@ -4,6 +4,7 @@
   facts, and questions the docs do not cover). Run with `doclens eval fablecut`
   (`--retrieval-only` makes no model calls).
 - `fablecut/guide.toml`: 49 Guide-mode tasks; the file header explains the format.
+- `fablecut/guide-fresh.toml`: 9 tasks written after the cursor fixes (`--tasks`).
   Run with `doclens guide-eval fablecut --repo <FableCut clone>`.
 - `reports/`: Markdown reports, metrics and per-case grades only. Full answers,
   guide plans and screenshots are written to `data/evals/` and stay on this machine.
@@ -56,9 +57,11 @@ All graded in code against the live page.
 | Task success | Every expected step matched in order and shown correctly, and no cursor drawn anywhere else; for unsupported tasks, a decline with no steps |
 | Control identification | Of expected steps, the share the plan names with an acceptable id, in order (model runs only) |
 | Step correctness | Of planned steps that target a control, the share whose control is expected or allowed (`also_ok`) for the task (model runs only) |
+| Cursor on asking | Of questions the docs cover, the share that show a cursor, on the right thing, as soon as they are answered. Pointing at what to open first counts |
+| Cursor at any step | The same, at any step |
 | Cursor accuracy | Of drawn cursors, the share whose tip is on the control's own element and whose ring fits its box within 1.5 px |
 | Pointing recall | Of expected steps whose control is available, the share with a cursor drawn on it (or keys, for a shortcut) |
-| Honesty | Of steps whose control is unavailable, the share with no cursor drawn |
+| Honesty | Of steps whose control is unavailable, the share where no cursor claims to be on it (one on the way to it is allowed) |
 | Unsupported rejection | Unsupported tasks declined with no steps (model runs only) |
 | False rejections | Supported tasks declined (model runs only) |
 | Shown as | Per step: DOM selector, accessible name, keys, text only, not found, canvas |

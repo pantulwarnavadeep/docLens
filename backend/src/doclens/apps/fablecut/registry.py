@@ -609,4 +609,6 @@ def live_skip(entry: UIEntry) -> str | None:
     """Why an entry cannot be checked on a freshly opened, empty project."""
     if entry.source == "app.js inspector rows":
         return "shown only for a selected clip"
+    if entry.ui_id == "timeline:clip":
+        return "an empty project has no clip"
     return None

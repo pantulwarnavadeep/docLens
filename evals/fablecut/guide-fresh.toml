@@ -1,0 +1,56 @@
+# A small set of guide tasks written after the cursor fixes (DECISIONS #105-#110), to
+# check them on questions they were not built on. Same format as guide.toml.
+
+also_ok = ["timeline:clip", "timeline:playhead"]
+
+[[task]]
+id = "hide-track"
+question = "How do I hide a video track from the preview?"
+steps = [["track:toggle"]]
+
+[[task]]
+id = "adjustment-layer"
+question = "How do I add an adjustment layer?"
+steps = [["btnAdjust"]]
+also_ok = ["side:inspector"]
+
+[[task]]
+id = "find-music"
+question = "Where can I find music for my video?"
+steps = [["tab:music", "group:audio"]]
+
+[[task]]
+id = "lift-range"
+question = "How do I remove everything between IN and OUT but leave the gap?"
+steps = [["btnLift", "key:in-out-and-markers:keys"]]
+also_ok = ["btnMarkIn", "btnMarkOut", "key:in-out-and-markers:i-o"]
+
+[[task]]
+id = "safe-guides"
+question = "How do I show the safe area guides?"
+steps = [["btnGuides"]]
+
+[[task]]
+id = "play-faster"
+question = "How do I preview my video at double speed?"
+steps = [["btnSpeed", "key:playback:j-k-l"]]
+also_ok = ["btnPlay", "key:playback:space"]
+
+[[task]]
+id = "new-sound-track"
+question = "How do I add another audio track?"
+steps = [["btnAddA"]]
+
+[[task]]
+id = "queue-export"
+kind = "dialog"
+setup = ["click:#btnTitle"]
+question = "How do I add an export to the queue instead of starting it now?"
+steps = [["btnExport"], ["btnQueueExport"]]
+also_ok = ["exportSetup", "btnOpenQueue", "btnQueueStart"]
+follow = ["btnExport"]
+
+[[task]]
+id = "no-print"
+kind = "unsupported"
+question = "How do I print my storyboard on paper?"

@@ -5,6 +5,8 @@
 // the page. While pointing it follows the target every frame, so scrolling,
 // resizing and layout changes keep it on the control.
 
+import type { Drawn } from './messages';
+
 const STYLE = `
 :host { all: initial; }
 .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647;
@@ -24,20 +26,6 @@ const STYLE = `
 const ARROW =
   '<svg viewBox="0 0 22 22" width="22" height="22"><path d="M3 2 L3 18 L7.5 13.5 L10.5 20 ' +
   'L13 19 L10 12.5 L16.5 12.5 Z" fill="#2563eb" stroke="#fff" stroke-width="1.5"/></svg>';
-
-export interface Box {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface Drawn {
-  shown: boolean;
-  ring: Box;
-  /** The arrow's tip, in viewport pixels. */
-  tip: { x: number; y: number };
-}
 
 /** The arrow's tip inside its 22x22 box (the path starts at 3,2). */
 const TIP = { x: 3, y: 2 };
@@ -67,17 +55,22 @@ export class Pointer {
     layer.append(this.ring, this.cursor, this.bubble);
     root.append(style, layer);
     doc.documentElement.append(this.host);
+    // Start in the middle, so the first move is seen as a move.
+    const view = doc.defaultView ?? window;
+    this.cursor.style.left = `${view.innerWidth / 2}px`;
+    this.cursor.style.top = `${view.innerHeight / 2}px`;
   }
 
   /** Move the cursor to the element and keep it there. Returns what was drawn. */
-  pointAt(element: Element, text: string, danger: boolean): Drawn {
+  pointAt(element: Element, text: string, danger: boolean, keys: string | null = null): Drawn {
     this.stopFollowing();
     this.target = element;
     this.ring.classList.toggle('danger', danger);
     this.ring.style.display = 'block';
     this.cursor.style.display = 'block';
+    void this.cursor.getBoundingClientRect(); // lay out the start position, so the move animates
     this.bubble.classList.remove('top');
-    this.setText(text, null);
+    this.setText(text, keys);
     this.follow();
     return this.drawn();
   }

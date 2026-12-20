@@ -102,8 +102,10 @@ class Browser:
 
 
 @contextmanager
-def extension_browser(extension_dir: Path, *, headless: bool = True) -> Iterator[Browser]:
-    """Chromium with the built extension loaded, and one page."""
+def extension_browser(
+    extension_dir: Path, *, headless: bool = True, channel: str = "chromium"
+) -> Iterator[Browser]:
+    """A browser with the built extension loaded, and one page, on a throwaway profile."""
     from playwright.sync_api import sync_playwright
 
     if not (extension_dir / "manifest.json").exists():
@@ -114,7 +116,7 @@ def extension_browser(extension_dir: Path, *, headless: bool = True) -> Iterator
     ):
         context = playwright.chromium.launch_persistent_context(
             profile,
-            channel="chromium",
+            channel=channel,
             headless=headless,
             viewport={"width": VIEWPORT[0], "height": VIEWPORT[1]},
             args=[
@@ -206,6 +208,51 @@ def _wants_right_click(step: Mapping[str, Any]) -> bool:
     return bool(path) and str(path[0]).lower().startswith("right-click")
 
 
+def _cursor_on(page: Any, reply: Mapping[str, Any], step: Mapping[str, Any]) -> bool:
+    """Is the drawn cursor on the step's control, or on the opener the reply names?"""
+    drawn = reply.get("drawn") or {}
+    tip = drawn.get("tip") or {}
+    if reply.get("status") == "opener":
+        selector, label = reply.get("selector"), None
+    else:
+        selector, label = step.get("selector"), step.get("label")
+    if not tip or not (selector or label):
+        return False
+    boxes = page.evaluate(_AVAILABLE, [selector, label])
+    on_tip = page.evaluate(_TIP_ON, [selector, label, tip.get("x", -1), tip.get("y", -1)])
+    return any(drawn_on(drawn, box) for box in boxes) and bool(on_tip)
+
+
+def start_task(
+    browser: Browser, url: str, task: Task, steps: Sequence[Mapping[str, Any]], shots: Path | None
+) -> StepOutcome | None:
+    """What the user sees right after asking: the side panel's own first message."""
+    if not steps:
+        return None
+    started = time.perf_counter()
+    reply = browser.send(url, {"kind": "doclens:start", "steps": [dict(s) for s in steps]})
+    latency = (time.perf_counter() - started) * 1000
+    result = reply.get("result") or {"status": "error", "reason": reply.get("reason")}
+    step = steps[int(reply.get("index", 0))]
+    outcome = StepOutcome(
+        step.get("ui_id"),
+        str(step.get("instruction", "")),
+        str(result.get("status", "error")),
+        method=result.get("method"),
+        latency_ms=round(latency, 1),
+        destructive=bool(step.get("destructive")),
+        reason=result.get("reason"),
+    )
+    if outcome.status in ("pointed", "opener"):
+        outcome.on_target = _cursor_on(browser.page, result, step)
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+        browser.page.wait_for_timeout(500)  # the cursor's move animation
+        browser.page.screenshot(path=str(shots / f"{task.id}-0-start.png"))
+    browser.send(url, {"kind": "doclens:clear"})
+    return outcome
+
+
 def run_task(
     browser: Browser,
     url: str,
@@ -243,17 +290,11 @@ def run_task(
             reason=reply.get("reason"),
         )
         if status == "pointed":
-            drawn = reply.get("drawn") or {}
             outcome.method = reply.get("method")
             outcome.label_match = bool(reply.get("labelMatch"))
             outcome.scrolled = bool(reply.get("scrolled"))
-            boxes = page.evaluate(_AVAILABLE, [selector, label]) if ui_id else []
-            tip = drawn.get("tip") or {}
-            on_box = any(drawn_on(drawn, box) for box in boxes)
-            tip_on = bool(tip) and page.evaluate(
-                _TIP_ON, [selector, label, tip.get("x", -1), tip.get("y", -1)]
-            )
-            outcome.on_target = on_box and tip_on
+        if status in ("pointed", "opener"):
+            outcome.on_target = _cursor_on(page, reply, step)
         outcomes.append(outcome)
         if shots:
             shots.mkdir(parents=True, exist_ok=True)

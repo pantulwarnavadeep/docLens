@@ -256,9 +256,11 @@ def check_answer(
     text: str,
     given: list[int],
     extra_text: str = "",
+    is_control: Callable[[str], bool] = lambda term: False,
 ) -> tuple[Answer, list[str]]:
     """Check citations and bold UI terms. `extra_text` is more model text to check, such
-    as guide steps; their citations must be in `given`."""
+    as guide steps; their citations must be in `given`. A term `is_control` knows is a
+    real on-screen name, so it needs no excerpt."""
     text = text.strip()
     if not answerable:
         return Answer(question, "not_in_docs", text, ranked, reason="model: not in docs"), []
@@ -275,7 +277,7 @@ def check_answer(
     all_text = "\n".join(item.chunk.text for item in ranked)
     unsupported, miscited = [], []
     for term in ui_terms(checked):
-        if supported(term, cited_text):
+        if supported(term, cited_text) or is_control(term):
             continue
         (miscited if supported(term, all_text) else unsupported).append(term)
     if unsupported:

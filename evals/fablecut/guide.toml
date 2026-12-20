@@ -17,6 +17,9 @@
 # task succeeds when the guide declines with no steps. Ids are checked against the
 # registry built from the clone (tests/apps/fablecut/test_guide_tasks.py).
 
+# Steps that talk about a clip or the playhead may point at it, in any task.
+also_ok = ["timeline:clip", "timeline:playhead"]
+
 # --- single: one control, on screen in the default layout ----------------------------
 
 [[task]]

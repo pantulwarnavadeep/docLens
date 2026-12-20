@@ -7,7 +7,45 @@ close to call one better: 120B alone passed four tasks and 20B alone passed two.
 Three of the failures are shared and are not the models' fault: two where our candidate list
 left out the control, and one question the docs do not answer (see Failures).
 
+**These scores overstate how the guide felt to use.** "Cursor positioning 100%" counts only
+cursors that were drawn, and keys or text alone could pass a task. See the next section.
+
 Oracle, 120B and 20B are three separate results and must not be averaged.
+
+## Cursor fixes, 2026-12-20
+
+The user tried the guide and mostly saw no cursor. Counted on the 43 questions the docs are
+meant to cover:
+
+| Cursor shown as soon as the question is answered | 120B | 20B |
+|---|---|---|
+| Before | 42% (18/43) | 44% (19/43) |
+| After, same saved answers | **88.4%** (38/43) | **81.4%** (35/43) |
+
+Cursors were on the right thing in every case. "After" replays the answers of the runs below
+with their steps resolved again by the new code, so it measures the fixes to pointing
+(DECISIONS #105-#107), not new answers. Reports: `fablecut-20261220-1906-guide-*`.
+
+**New questions, new answers (20B, real Edge 159):** 9 tasks written after the fixes,
+`guide-fresh.toml`. 8/9 passed, and 7 of the 8 covered questions showed a cursor at once. The
+eighth (find-music) had no route to a tab inside the Audio group; with that route added, 8 of
+8. One of 9 needed a second try, against 18 of 49 before. queue-export fails because its first step
+does not name which "Export" to click, though the cursor does show the way. Report:
+`fablecut-20261220-1900-guide-groq-gpt-oss-20b.md` (before the route was added).
+
+**Old failures asked again:** solo-track now gets its button (20B), go-to-start the Home button
+(20B), and export-video all its buttons at the first try with no ids shown (120B). These were
+read from the plans, not graded. import-url-flow could not be asked again (daily quota);
+its three controls are now offered to the model.
+
+**Side panel in real browsers:** Chrome 159 and Edge 159, headless, throwaway profiles, the
+real panel page with canned answers. 11 of 11 checks passed in both, including: the cursor
+moves by itself from **Export** to a control in the dialog once it is opened, goes back when
+it is closed, and finds a control again after FableCut redraws it.
+
+Still without a cursor: controls drawn on a canvas, menu or Inspector controls when the project
+has no clip (the guide says to add one), and steps that name no known control. 9 fresh tasks
+are too few for a rate; a proper held-out run is still to do.
 
 ## Extension only (oracle plans), 49 of 49 tasks
 
@@ -133,19 +171,15 @@ lost if a run was interrupted (#98).
 - **Tasks and fixes share one set.** The bugs were found and fixed on these tasks, which
   were written by the developer. One app, one version (1.24.0).
 - **Candidate limit.** The model sees 40 of 312 controls, chosen by shared words. Two tasks
-  failed in both runs because a needed control was not among them.
+  failed in both runs because a needed control was not among them; both are offered now.
 - **126 of 312 controls have no selector** and rely on a name match, or show as keys or text.
 - **Simulated user.** Clicks and right-clicks come from the runner on an empty project, in
-  headless Playwright Chromium. Chrome and Edge themselves have not been tested.
+  headless Playwright Chromium. Chrome and Edge have since passed a shorter check (above).
 - **Narrow windows** switch FableCut to a compact layout; only one size of it is covered.
 - **Free-tier speed.** Prompts of 4,000-6,000 tokens under an 8,000-a-minute limit mean
   about one question a minute, and roughly 27 a day per model.
 
-## Recommended before Auto mode (not started)
+## Before Auto mode (not started)
 
-1. Candidate list: offer the solo button, and the controls inside a dialog whose opening
-   button is offered.
-2. Wording check: accept a control's own label.
-3. Reject internal ids in instructions.
-4. Replace the ruler-click question, and rerun on held-out questions: these tasks have now
-   been used to find the bugs.
+1. Replace the ruler-click question.
+2. A larger held-out run with both models on the new code.

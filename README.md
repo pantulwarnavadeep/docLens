@@ -86,8 +86,9 @@ Only the question and doc excerpts are sent to a cloud model.
 ## Guide mode
 
 Guide mode answers in a side panel next to FableCut and moves a fake cursor to
-each control the answer uses. It only points; it never clicks, types or changes
-the project. FableCut itself is not modified: the cursor is an overlay the
+each control the answer uses. When a control is hidden, the cursor shows what to
+open first and moves on once you have. It only points; it never clicks, types or
+changes the project. FableCut itself is not modified: the cursor is an overlay the
 extension draws over the page.
 
 1. Build the registry once: `uv run doclens registry fablecut` (in `backend/`).
@@ -103,7 +104,7 @@ extension draws over the page.
 From the terminal, `uv run --extra ml doclens guide "how do I lock a track?"`
 prints the same steps and the controls they point at.
 
-The 20 scripted guide tasks run in a real browser with the extension loaded:
+The scripted guide tasks run in a real browser with the extension loaded:
 
 ```sh
 uv run doclens guide-eval fablecut --oracle   # the extension alone: expected controls, no model

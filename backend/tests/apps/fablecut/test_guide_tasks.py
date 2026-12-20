@@ -11,6 +11,7 @@ from doclens.apps.fablecut.sources import open_repo
 from doclens.core.evals.guide import KINDS, load_tasks, oracle_plans
 
 TASKS = Path(__file__).resolve().parents[4] / "evals" / "fablecut" / "guide.toml"
+FRESH = TASKS.with_name("guide-fresh.toml")
 
 
 def test_task_file_covers_every_kind():
@@ -24,10 +25,11 @@ def test_task_file_covers_every_kind():
 
 
 @pytest.mark.skipif(not os.environ.get("FABLECUT_REPO"), reason="needs a FableCut clone")
-def test_every_task_control_is_in_the_registry():
+@pytest.mark.parametrize("path", [TASKS, FRESH], ids=lambda p: p.stem)
+def test_every_task_control_is_in_the_registry(path):
     registry = build_registry(open_repo(Path(os.environ["FABLECUT_REPO"])))
     by_id = {entry.ui_id: entry for entry in registry.entries}
-    tasks = load_tasks(TASKS)
+    tasks = load_tasks(path)
     named = [(t.id, i) for t in tasks for i in (*(i for g in t.steps for i in g), *t.also_ok)]
     assert [pair for pair in named if pair[1] not in by_id] == []
     for task in tasks:  # the user never clicks a destructive control

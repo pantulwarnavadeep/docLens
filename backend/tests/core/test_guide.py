@@ -147,7 +147,8 @@ def test_guide_returns_steps_with_filled_selectors():
     guide = guide_engine(chat).guide("fablecut", "How do I split a clip?")
     assert guide.status == "answered" and guide.grounded and guide.tries == 1
     first, second = guide.steps
-    assert first.ui_id == "key:editing:s" and first.selector is None and first.shortcut == "S"
+    # The shortcut has a button, so the cursor gets the button and the keys go beside it.
+    assert first.ui_id == "btnSplit" and first.selector == "#btnSplit" and first.shortcut == "S"
     assert second.ui_id == "btnSplit" and second.selector == "#btnSplit"
     assert "btnSplit" in guide.candidates
     sent = chat.calls[0][1].content
@@ -191,7 +192,7 @@ def test_second_try_fixes_the_step():
         reply("Press **S** [1].", [1], [step("Press **S** [1].", "key:editing:s")]),
     )
     guide = guide_engine(chat).guide("fablecut", "How do I split a clip and export?")
-    assert guide.tries == 2 and guide.steps[0].ui_id == "key:editing:s"
+    assert guide.tries == 2 and guide.steps[0].ui_id == "btnSplit"
     assert "Your reply has problems" in chat.calls[1][-1].content
 
 
