@@ -7,6 +7,7 @@
 - `fablecut/guide-fresh.toml`: 9 tasks written after the cursor fixes (`--tasks`).
   Run with `doclens guide-eval fablecut --repo <FableCut clone>`.
 - UI map: `doclens map-eval fablecut --repo <FableCut clone>` needs no task file and no model.
+- Saved controls: `doclens locate-eval fablecut --repo <FableCut clone>`, also without a model.
 - `reports/`: Markdown reports, metrics and per-case grades only. Full answers,
   guide plans and screenshots are written to `data/evals/` and stay on this machine.
 
@@ -82,3 +83,17 @@ element, in each state of the app. The run fails if a planted user name shows up
 | Box agreement | Boxes within 1.5 px of Chrome's |
 | Told apart | Visible controls that read differently from every other one |
 | React to a click, but are not listed | Elements with their own click listener that are in neither list |
+
+## Saved control metrics
+
+Every visible control is saved in each state. Then the page is changed the way an update
+might (ids renamed, controls wrapped and added, labels reworded, controls removed) or
+loaded anew, and the saved controls are looked for.
+
+| Metric | Meaning |
+|---|---|
+| Found again | Of the controls still in the page, the share for which the very same element was found |
+| Wrong element | Another element was taken for it, also when the right one was gone. Should be 0 |
+| Unsure, not found | The extension said so instead of guessing |
+| Repaired | Of controls whose saved CSS path no longer led to them, the share found and given new locators |
+| Saved CSS path alone | What the usual single selector would have done |

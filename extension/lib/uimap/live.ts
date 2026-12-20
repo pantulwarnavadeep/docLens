@@ -3,7 +3,7 @@
 
 import { OVERLAY, snapshot, type Snapshot } from './snapshot';
 import { frameDocument, isFrame, shadowOf } from './tree';
-import type { AppUi } from './types';
+import type { AppUi, UiMap } from './types';
 
 const WATCH: MutationObserverInit = { subtree: true, childList: true, attributes: true, characterData: true };
 const EVENTS = ['scroll', 'resize', 'input', 'change', 'toggle', 'transitionend'];
@@ -32,6 +32,11 @@ export class LiveMap {
     this.changed = false;
     this.last = snapshot(this.app, this.ui, document, this.revision);
     return this.last;
+  }
+
+  /** The map of the last snapshot. */
+  get map(): UiMap | null {
+    return this.last?.map ?? null;
   }
 
   /** The element behind an id of the last snapshot, if it is still in the page. */

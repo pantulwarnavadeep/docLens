@@ -52,3 +52,12 @@ def site():
     yield f"http://127.0.0.1:{server.server_address[1]}"
     server.shutdown()
     server.server_close()
+
+
+@pytest.fixture
+def page(browser, site):
+    """The page with known controls, with its frame loaded."""
+    browser.page.set_viewport_size({"width": 1200, "height": 1000})
+    browser.page.goto(f"{site}/controls.html")
+    browser.page.frame_locator("#inner").locator("#inFrame").wait_for()
+    return browser.page

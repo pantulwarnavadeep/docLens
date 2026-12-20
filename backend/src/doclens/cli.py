@@ -8,7 +8,10 @@ import os
 import statistics
 import sys
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -200,6 +203,15 @@ def main() -> int:
     map_parser.add_argument("--port", type=int, help="port for the app")
     map_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
 
+    locate_parser = commands.add_parser(
+        "locate-eval", help="check that saved controls are found again after changes"
+    )
+    locate_parser.add_argument("app", choices=guided)
+    locate_parser.add_argument("--extension", type=Path, default=EXTENSION_BUILD)
+    locate_parser.add_argument("--repo", type=Path, help="the app repo's root folder")
+    locate_parser.add_argument("--port", type=int, help="port for the app")
+    locate_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
+
     eval_parser = commands.add_parser("eval", help="grade retrieval and answers on a Q/A set")
     eval_parser.add_argument("app", choices=sorted(APPS))
     eval_parser.add_argument(
@@ -242,6 +254,8 @@ def main() -> int:
             return _guide(args, args.data_dir)
         if args.command == "map-eval":
             return _map_eval(args, args.data_dir)
+        if args.command == "locate-eval":
+            return _locate_eval(args)
         if args.command == "guide-eval":
             return _guide_eval(args, args.data_dir)
         if args.command == "serve":
@@ -746,27 +760,15 @@ def _guide_eval(args: argparse.Namespace, data_dir: Path) -> int:
     return 0
 
 
-def _map_eval(args: argparse.Namespace, data_dir: Path) -> int:
-    """Every screen of a scratch project: the UI map, and Chrome's own view of the page."""
-    import json
+@contextmanager
+def _scratch_app(source: Any, root: Path, args: argparse.Namespace) -> Iterator[tuple]:
+    """(browser, url, media): the app on an empty project, in a new browser with the extension."""
     import shutil
     import tempfile
-    from datetime import datetime
 
-    from doclens.core.evals import uimap
     from doclens.core.evals.guide_live import VIEWPORT, extension_browser
-    from doclens.core.evals.uimap_live import places_of, read_truth
 
-    source = LOCAL_APPS[args.app].registry
-    assert source is not None
-    root = _repo_root(args.app, args.repo)
-    if root is None:
-        return 1
-    stem = f"{args.app}-{datetime.now():%Y%m%d-%H%M}-ui-map"
-    maps = data_dir / "evals" / stem
-    maps.mkdir(parents=True, exist_ok=True)
-    folder = Path(tempfile.mkdtemp(prefix="doclens-map-"))
-    results, leaks, short = [], [], []
+    folder = Path(tempfile.mkdtemp(prefix="doclens-scratch-"))
     try:
         media = source.make_media(folder / "media")
         with (
@@ -778,6 +780,31 @@ def _map_eval(args: argparse.Namespace, data_dir: Path) -> int:
             page.goto(url)
             page.wait_for_selector(source.ready_selector)
             page.wait_for_timeout(1200)  # scripts finish building panels and tracks
+            yield browser, url, media
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _map_eval(args: argparse.Namespace, data_dir: Path) -> int:
+    """Every screen of a scratch project: the UI map, and Chrome's own view of the page."""
+    import json
+    from datetime import datetime
+
+    from doclens.core.evals import uimap
+    from doclens.core.evals.uimap_live import places_of, read_truth
+
+    source = LOCAL_APPS[args.app].registry
+    assert source is not None
+    root = _repo_root(args.app, args.repo)
+    if root is None:
+        return 1
+    stem = f"{args.app}-{datetime.now():%Y%m%d-%H%M}-ui-map"
+    maps = data_dir / "evals" / stem
+    maps.mkdir(parents=True, exist_ok=True)
+    results, leaks, short = [], [], []
+    try:
+        with _scratch_app(source, root, args) as (browser, url, media):
+            page = browser.page
             for n, state in enumerate(source.screens(page, media), 1):
                 reply = browser.send(url, {"kind": "doclens:map", "maxChars": 12000})
                 if "map" not in reply:
@@ -802,8 +829,6 @@ def _map_eval(args: argparse.Namespace, data_dir: Path) -> int:
     except Exception as error:  # the server, the browser or the extension failed
         print(f"error: stopped after {len(results)} screens: {error}", file=sys.stderr)
         return 1
-    finally:
-        shutil.rmtree(folder, ignore_errors=True)
     meta = {
         "app": args.app,
         "date": datetime.now().isoformat(timespec="minutes"),
@@ -821,6 +846,75 @@ def _map_eval(args: argparse.Namespace, data_dir: Path) -> int:
     print(f"leaks              {leaks or 'none'}")
     print(f"report             {report}")
     return 1 if leaks else 0
+
+
+def _locate_eval(args: argparse.Namespace) -> int:
+    """Save every screen's controls, then look for them in changed and reloaded pages."""
+    from datetime import datetime
+
+    from doclens.core.evals import locators_live as live
+    from doclens.core.evals.guide_live import VIEWPORT
+    from doclens.core.evals.locators import Tally, render, share
+
+    source = LOCAL_APPS[args.app].registry
+    assert source is not None
+    root = _repo_root(args.app, args.repo)
+    if root is None:
+        return 1
+    reload, again = Tally("Page reloaded"), Tally("New session, new project")
+    changed = {name: Tally(name) for name in live.SCENARIOS}
+    reworded = Tally("The reworded ones themselves")
+    kept: dict[str, live.Kept] = {}
+    state = "start"
+    try:
+        with _scratch_app(source, root, args) as (browser, url, media):
+            page, send = browser.page, lambda message: browser.send(url, message)
+            for state in source.screens(page, media):
+                kept[state] = live.keep(page, send)
+                for name, changes in live.SCENARIOS.items():
+                    answers = live.check_changed(
+                        page, send, kept[state], changes, source.kept_marks
+                    )
+                    changed[name].add(state, (a for a, _ in answers))
+                    if "reworded" in changes:
+                        reworded.add(state, (a for a, touched in answers if touched))
+                print(f"saved   {state:<24} {len(kept[state].saved):>3} elements", flush=True)
+            page.set_viewport_size({"width": VIEWPORT[0], "height": VIEWPORT[1]})
+            page.wait_for_timeout(700)
+            before = live.keep(page, send)
+            page.reload()
+            page.wait_for_selector(source.ready_selector)
+            page.wait_for_timeout(2500)  # the project loads, with its clips and media
+            reload.add("Whole project", (a for a, _ in live.check_again(page, send, before)))
+        with _scratch_app(source, root, args) as (browser, url, media):
+            page, send = browser.page, lambda message: browser.send(url, message)
+            for state in source.screens(page, media):
+                answers = live.check_again(page, send, kept[state])
+                again.add(state, (a for a, _ in answers))
+                print(f"checked {state}", flush=True)
+    except Exception as error:  # the server, the browser or the extension failed
+        print(f"error: stopped at {state!r}: {error}", file=sys.stderr)
+        return 1
+    tallies = [reload, again]
+    for name, tally in changed.items():
+        tallies += [tally, reworded] if "reworded" in live.SCENARIOS[name] else [tally]
+    stamp = datetime.now()
+    meta = {
+        "app": args.app,
+        "date": stamp.isoformat(timespec="minutes"),
+        "saved": f"{sum(len(k.saved) for k in kept.values())} visible controls and canvases, "
+        f"in {len(kept)} states",
+    }
+    report = args.report_dir / f"{args.app}-{stamp:%Y%m%d-%H%M}-locators.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(render(tallies, meta), encoding="utf-8", newline="\n")
+    for t in tallies:
+        print(
+            f"{t.change:<36} found {share(t.right, t.here):>6}  wrong {t.wrong:<3} "
+            f"unsure {t.unsure:<3} lost {t.lost:<4} css alone {share(t.css_right, t.here)}"
+        )
+    print(f"report             {report}")
+    return 0
 
 
 def _serve(args: argparse.Namespace, data_dir: Path) -> int:

@@ -11,6 +11,11 @@ from pathlib import Path
 from typing import Any
 
 SECRET = "zqsecret"
+KEPT_MARKS = (
+    *("timelinePanel", "ruler", "preview", "tcCurrent", "tracksContent", "btnSequences"),
+    *("data-id", "data-media-id", "data-track", "data-strip", "data-k"),
+)
+"""Named in extension/lib/apps.ts. If FableCut renames one of these, that file must follow."""
 _PANEL = '#sideTabs button[data-side="{}"]'
 _DIALOGS = {
     "Import from URL": "#btnImportUrl",

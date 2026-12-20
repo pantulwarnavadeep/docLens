@@ -9,14 +9,6 @@ from doclens.core.evals.uimap_live import places_of, read_truth
 
 
 @pytest.fixture
-def page(browser, site):
-    browser.page.set_viewport_size({"width": 1200, "height": 1000})
-    browser.page.goto(f"{site}/controls.html")
-    browser.page.frame_locator("#inner").locator("#inFrame").wait_for()
-    return browser.page
-
-
-@pytest.fixture
 def take(browser, site, page):
     def run(**options):
         reply = browser.send(site, {"kind": "doclens:map", **options})
@@ -83,6 +75,13 @@ def test_fields_in_a_repeated_strip_keep_their_own_names(take):
         assert named(ui_map, name)["parentPath"][-1] == "Track A1"
     assert named(ui_map, "Bus fader")["parentPath"][-1] == "Bus B1"
     assert "My band" not in json.dumps(ui_map)  # a name the user gave the bus
+
+
+def test_hidden_text_and_clocks_do_not_name_a_panel(take):
+    ui_map = take()
+    plain = named(ui_map, "Plain")
+    assert plain["parentPath"] == ["Tools"] and plain["nearbyText"] != "Old title"
+    assert named(ui_map, "Rewind")["parentPath"] == ["Tools"]
 
 
 def test_text_far_away_is_not_nearby(take):

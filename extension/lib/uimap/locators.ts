@@ -1,4 +1,4 @@
-// Several ways to find an element again, best first. Resolving them is P2.
+// Several ways to find an element again, best first. resolve.ts uses them.
 
 import { squash } from './names';
 import { parentOf } from './tree';

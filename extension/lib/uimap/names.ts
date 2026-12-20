@@ -67,6 +67,10 @@ export function roleOf(e: Element): string {
 
 export const squash = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 const short = (s: string) => (s.length > MAX ? `${s.slice(0, MAX - 1)}…` : s);
+/** A clock or a counter: it names nothing, and it changes. */
+const onlyNumbers = (s: string) => /^[\d\s:;.,/%+–-]+$/.test(s);
+/** Hidden, though what it stands beside is shown: it is not what the user reads there. */
+const unseen = (e: Element, beside: Element) => !e.checkVisibility() && beside.checkVisibility();
 const hasWord = (s: string) => /[\p{L}\p{N}]{2}/u.test(s);
 
 /** A name worth hunting for elsewhere. One plain word ("Title") may be the app's own too. */
@@ -182,7 +186,7 @@ export class Namer {
     for (let level = 0; at && level < NEAR_LEVELS; level++) {
       let s = at.previousElementSibling;
       for (let n = 0; s && n < NEAR_SIBLINGS; n++, s = s.previousElementSibling) {
-        const t = this.beside(s);
+        const t = unseen(s, at) ? '' : this.beside(s);
         if (t) return t;
       }
       const bare = this.bareText(at, 'previousSibling');
@@ -269,10 +273,10 @@ export class Namer {
     if (head) return { said, title: head, text: this.text(head), weak: false };
     // A first child that is only a few words of text is a title too.
     const first = p.firstElementChild;
-    if (!first || p.children.length < 3 || this.isUsers(first)) return none;
+    if (!first || p.children.length < 3 || this.isUsers(first) || unseen(first, p)) return none;
     if (first.matches(NATIVE) || first.querySelector(NATIVE)) return none;
     const text = this.text(first);
-    return hasWord(text) && text.length <= 40 ? { said, title: first, text, weak: true } : none;
+    return hasWord(text) && !onlyNumbers(text) && text.length <= 40 ? { said, title: first, text, weak: true } : none;
   }
 
   parentPath(e: Element, nearby: string): string[] {

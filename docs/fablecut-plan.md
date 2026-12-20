@@ -203,7 +203,7 @@ cloud models receive UI state and question text only.
 | Step | Done when | Status |
 |---|---|---|
 | P1 UI map | Share of visible controls captured, with shadow DOM and frame cases | Done |
-| P2 Locators and self-healing | Stored locators resolve after a reload and a changed page | |
+| P2 Locators and self-healing | Stored locators resolve after a reload and a changed page | Done |
 | P3 DevTools panel and tags | 5 tagged elements resolve after a reload | |
 | P4 Exploration and UI graph | Menu bar, main panels and export flow covered, no destructive action | |
 | P5 Matching docs to the UI | 40 doc tasks, with "not on screen" cases | |

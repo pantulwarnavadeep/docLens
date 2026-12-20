@@ -122,6 +122,13 @@ copy with made-up media:
 uv run doclens map-eval fablecut --repo <FableCut clone>
 ```
 
+Saved controls must be found again after a reload or a FableCut update. This saves the
+controls of the same 26 states, changes or reloads the page, and counts which are found:
+
+```sh
+uv run doclens locate-eval fablecut --repo <FableCut clone>
+```
+
 ## Checks
 
 CI runs these in `backend/`:

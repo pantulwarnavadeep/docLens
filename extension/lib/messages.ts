@@ -1,5 +1,7 @@
 // Messages between the side panel and the content script, and the API's shapes.
 
+import type { Saved } from './uimap/resolve';
+
 /** One thing to do before a control is on screen, such as opening its dialog. */
 export interface Reach {
   label: string;
@@ -95,7 +97,11 @@ export type ToPage =
   | { kind: 'doclens:start'; steps: Step[] }
   | { kind: 'doclens:clear' }
   /** What is on the page now (lib/uimap). `maxChars` adds the short form for a prompt. */
-  | { kind: 'doclens:map'; maxChars?: number };
+  | { kind: 'doclens:map'; maxChars?: number }
+  /** What to keep of these elements of the last map (all, without `ids`). */
+  | { kind: 'doclens:save'; ids?: string[] }
+  /** Find saved elements again. With `log`, repairs are written to the healing log. */
+  | { kind: 'doclens:find'; saved: Saved[]; log?: boolean };
 
 export interface PingReply {
   app: string | null;

@@ -118,6 +118,15 @@ lines for a prompt. Nothing uses the map for answers yet; that is P5.
 
 `core/evals/uimap.py` and `uimap_live.py` compare it with Chrome's accessibility tree.
 
+### Finding a saved element again (P2)
+
+`resolve.ts` saves an element with all its evidence and with how its look-alikes
+differed. To find it, every element of a new map is weighed against that evidence. The
+best one is taken only if it is proven not to be one of the old look-alikes and is
+clearly ahead of the next; otherwise the answer is `lost` or `unsure`. Locators that no
+longer fit are renewed, with before and after in the healing log (`heal-log.ts`).
+`core/evals/locators.py` and `locators_live.py` measure it.
+
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
 
 ## Code layout

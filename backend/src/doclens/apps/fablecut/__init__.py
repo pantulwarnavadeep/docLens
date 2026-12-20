@@ -44,6 +44,8 @@ class RegistrySource:
     """Walk a scratch project through its screens, for checking the UI map."""
     secret: str
     """Part of every name `screens` gives: user text that must not be in a map."""
+    kept_marks: tuple[str, ...] = ()
+    """Ids and data attributes the extension's `ui` entry for this app relies on."""
 
 
 @dataclass(frozen=True)
@@ -78,5 +80,6 @@ FABLECUT = LocalApp(
         make_media=_states.make_media,
         screens=_states.screens,
         secret=_states.SECRET,
+        kept_marks=_states.KEPT_MARKS,
     ),
 )

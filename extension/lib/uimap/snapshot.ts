@@ -149,6 +149,20 @@ function describe(
   return about;
 }
 
+/** Number the elements that read the same, in page order. */
+function countTwins(found: About[]): void {
+  const groups = new Map<string, About[]>();
+  for (const a of found) {
+    const reads = JSON.stringify([a.kind, a.role, a.name, a.title, a.nearbyText, a.parentPath]);
+    const group = groups.get(reads);
+    if (group) group.push(a);
+    else groups.set(reads, [a]);
+  }
+  for (const group of groups.values()) {
+    if (group.length > 1) group.forEach((a, i) => (a.twin = { n: i + 1, of: group.length }));
+  }
+}
+
 /** 0 can be used now, 1 is covered, 2 is scrolled away, 3 is hidden. */
 export const distance = (a: About) => (!a.visible ? 3 : !a.inViewport ? 2 : a.covered ? 1 : 0);
 
@@ -180,6 +194,7 @@ export function snapshot(app: string | null = null, ui: AppUi = NO_UI, doc: Docu
   };
   walk(doc, true);
 
+  countTwins(found.map((f) => f.about));
   found.sort((a, b) => distance(a.about) - distance(b.about)); // page order stays inside each group
   omitted.overCap = Math.max(0, found.length - MAX_ELEMENTS);
   const byId = new Map<string, Element>();

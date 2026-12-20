@@ -56,6 +56,8 @@ export interface UiElement {
   nearbyText: string;
   /** CSS of the shadow hosts and frames around it, outermost first. Empty: the page itself. */
   scope: string[];
+  /** Others read exactly the same: this is the nth of so many, in page order. */
+  twin?: { n: number; of: number };
   /** Holds the user's own text (a clip or file name), which was left out. */
   userContent?: boolean;
   locators: Locator[];
