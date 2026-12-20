@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { Picked, PickEvent, Relay, TagExport, TagList, TagReply, TagState, ToTagger } from '@/lib/messages';
+import type {
+  Picked,
+  PickEvent,
+  RecordEvent,
+  RecordExport,
+  RecordStatus,
+  Relay,
+  TagExport,
+  TagList,
+  TagReply,
+  TagState,
+  ToRecorder,
+  ToTagger,
+} from '@/lib/messages';
 import { LIMITS, type Tag } from '@/lib/tags';
 
 type Words = Pick<Tag, 'label' | 'task' | 'notes'>;
@@ -8,7 +21,7 @@ type Failed = { error: string };
 const { inspectedWindow, network } = browser.devtools;
 const tab = inspectedWindow.tabId;
 
-async function ask<T extends object>(message: ToTagger): Promise<T | Failed> {
+async function ask<T extends object>(message: ToTagger | ToRecorder): Promise<T | Failed> {
   const relay: Relay = { kind: 'doclens:relay', tab, message };
   return (await browser.runtime.sendMessage(relay)) as T | Failed;
 }
@@ -24,6 +37,16 @@ function takeSelected(): Promise<{ picked: Picked } | Failed> {
       );
     inspectedWindow.eval('doclensTake($0 ?? null)', { useContentScriptContext: true }, done);
   });
+}
+
+/** Save an object as a JSON file. */
+function download(content: object, name: string) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 const STATUS: Record<TagState['status'], string> = {
@@ -83,6 +106,7 @@ export default function Panel() {
   const [picked, setPicked] = useState<Picked | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [recording, setRecording] = useState<RecordStatus | null>(null);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   /** Why the page gives no tags. Apart from `error`, which the next look must not wipe. */
@@ -97,6 +121,8 @@ export default function Panel() {
     }
     setAway('');
     setList(reply);
+    const recorded = await ask<RecordStatus>({ kind: 'doclens:record-status' });
+    setRecording('error' in recorded ? null : recorded);
     return true;
   }, []);
 
@@ -122,9 +148,12 @@ export default function Panel() {
       timers = [500, 1500, 4000].map((ms) => setTimeout(() => void refresh(), ms));
     };
     const heard = (message: unknown, sender: { tab?: { id?: number } }) => {
-      if ((message as PickEvent | null)?.kind !== 'doclens:picked' || sender.tab?.id !== tab) return;
+      if (sender.tab?.id !== tab) return;
+      const event = message as PickEvent | RecordEvent;
+      if (event.kind === 'doclens:recorded') setRecording(event);
+      if (event.kind !== 'doclens:picked') return;
       setPicking(false);
-      took(message as PickEvent);
+      took(event);
     };
     const seen = () => {
       if (document.visibilityState === 'visible') void refresh();
@@ -180,13 +209,21 @@ export default function Panel() {
     const reply = await ask<Exclude<TagExport, Failed>>({ kind: 'doclens:tag-export' });
     if ('error' in reply) return setError(reply.error);
     const { file } = reply;
-    const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `doclens-tags-${file.app}-${file.version}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    download(file, `doclens-tags-${file.app}-${file.version}.json`);
     setNote(`Exported ${many(file.tags.length)}.`);
+  }
+
+  async function record(message: ToRecorder) {
+    const reply = await ask<RecordStatus>(message);
+    if ('error' in reply) return setError(reply.error);
+    setError('');
+    setRecording(reply);
+  }
+
+  async function exportRecording() {
+    const reply = await ask<Exclude<RecordExport, Failed>>({ kind: 'doclens:record-export' });
+    if ('error' in reply) return setError(reply.error);
+    download(reply.file, `doclens-recording-${reply.file.app}-${reply.file.version}.json`);
   }
 
   async function importTags(input: HTMLInputElement) {
@@ -305,6 +342,28 @@ export default function Panel() {
           ),
         )}
       </ul>
+      {recording && (
+        <section className="recording">
+          <h2>Teach it the way around</h2>
+          <p className="muted">
+            Record which click opens what while you use the app. Clicks only: nothing you type is kept.
+          </p>
+          <div className="bar">
+            <button onClick={() => record({ kind: 'doclens:record', on: !recording.on })}>
+              {recording.on ? 'Stop recording' : 'Record my clicks'}
+            </button>
+            <button onClick={exportRecording} disabled={recording.steps === 0}>
+              Export recording
+            </button>
+            <button onClick={() => record({ kind: 'doclens:record-clear' })} disabled={recording.screens === 0}>
+              Clear recording
+            </button>
+            <span className="muted recorded">
+              {recording.steps} {recording.steps === 1 ? 'step' : 'steps'}, {recording.screens} screens
+            </span>
+          </div>
+        </section>
+      )}
       {found > 0 && (
         <button className="link" onClick={() => void ask({ kind: 'doclens:tag-show' })}>
           Hide the cursor

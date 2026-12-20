@@ -221,6 +221,21 @@ def main() -> int:
     tag_parser.add_argument("--port", type=int, help="port for the app")
     tag_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
 
+    explore_parser = commands.add_parser(
+        "explore", help="open an app's menus, tabs and dialogs on a scratch copy, and map them"
+    )
+    explore_parser.add_argument("app", choices=guided)
+    explore_parser.add_argument("--extension", type=Path, default=EXTENSION_BUILD)
+    explore_parser.add_argument("--repo", type=Path, help="the app repo's root folder")
+    explore_parser.add_argument("--port", type=int, help="port for the scratch app")
+    explore_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
+    explore_parser.add_argument(
+        "--add",
+        type=Path,
+        metavar="RECORDING",
+        help="only add a recording exported from the DevTools panel to the graph",
+    )
+
     eval_parser = commands.add_parser("eval", help="grade retrieval and answers on a Q/A set")
     eval_parser.add_argument("app", choices=sorted(APPS))
     eval_parser.add_argument(
@@ -267,6 +282,8 @@ def main() -> int:
             return _locate_eval(args)
         if args.command == "tag-eval":
             return _tag_eval(args)
+        if args.command == "explore":
+            return _explore(args, args.data_dir)
         if args.command == "guide-eval":
             return _guide_eval(args, args.data_dir)
         if args.command == "serve":
@@ -985,6 +1002,127 @@ def _tag_eval(args: argparse.Namespace) -> int:
     )
     print(f"report             {report}")
     return 0 if good == len(results) and not leaked else 1
+
+
+def _add_recording(app: str, file: Path, data_dir: Path) -> int:
+    import json
+
+    from doclens.core.uigraph import model
+
+    try:
+        recorded = model.from_recording(json.loads(file.read_text(encoding="utf-8")))
+        if recorded.app != app:
+            raise ValueError(f"the recording is of {recorded.app}")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"error: cannot use {file}: {error}", file=sys.stderr)
+        return 1
+    path = model.graph_file(data_dir, app, recorded.version)
+    graph = model.read(path) if path.exists() else recorded
+    before = len(graph.screens), len(graph.steps)
+    graph.add(recorded)
+    model.write(graph, path)
+    print(
+        f"{path}: {before[0]} screens and {before[1]} steps before, "
+        f"{len(graph.screens)} and {len(graph.steps)} now"
+    )
+    return 0
+
+
+def _explore(args: argparse.Namespace, data_dir: Path) -> int:
+    """Explore a scratch copy of the app, then walk the graph again in another one."""
+    from datetime import datetime
+
+    from doclens.core.uigraph import model
+    from doclens.core.uigraph.explore import Explorer, Guard, Walker, replay
+    from doclens.core.uigraph.report import render, totals
+
+    if args.add:
+        return _add_recording(args.app, args.add, data_dir)
+    source = LOCAL_APPS[args.app].registry
+    assert source is not None and source.exploring is not None
+    how = source.exploring
+    root = _repo_root(args.app, args.repo)
+    if root is None:
+        return 1
+    registry = source.build(root)
+    version = registry.version
+    entries = [e for e in registry.entries if e.expected_selector]
+    defaults = source.defaults()
+    marks = {e.ui_id: e.expected_selector.format_map(defaults) for e in entries}
+
+    def files(folder: Path) -> dict[str, int]:
+        """The scratch folder's files. The server's log and the open project may be written."""
+        return {
+            str(p.relative_to(folder)): p.stat().st_size
+            for p in folder.rglob("*")
+            if p.is_file() and p.name != "server.log"
+        }
+
+    def prepare(browser, url: str, media: list[Path]) -> Walker:
+        for state in source.screens(browser.page, media):
+            if state == how.prepared:
+                break
+        browser.page.wait_for_timeout(1500)  # the app saves the project
+        send = lambda message: browser.send(url, message)  # noqa: E731
+        return Walker(browser.page, send, url, source.ready_selector)
+
+    def say(line: str) -> None:
+        print(line, flush=True)
+
+    began = datetime.now()
+    try:
+        with _scratch_app(source, root, args) as (browser, url, media):
+            walker, folder = prepare(browser, url, media), media[0].parent.parent
+            before = files(folder)
+            with Guard(browser.page, url, how.policy) as guard:
+                found = Explorer(
+                    walker,
+                    guard,
+                    how.policy,
+                    lambda: how.project(url),
+                    lambda start: model.UiGraph.model_construct(
+                        app=args.app, version=version, start=start
+                    ),
+                    areas=how.areas,
+                    marks=list(marks.values()),
+                    private=source.secret,
+                    say=say,
+                ).run()
+            after = files(folder)
+        graph = model.UiGraph.model_validate(found.graph.model_dump())
+        took = datetime.now() - began
+        if found.stopped:
+            print(f"STOPPED: {found.stopped}", flush=True)
+        with _scratch_app(source, root, args) as (browser, url, media):
+            walker = prepare(browser, url, media)
+            with Guard(browser.page, url, how.policy):
+                again = replay(walker, graph, say)
+    except Exception as error:  # the server, the browser or the extension failed
+        print(f"error: {type(error).__name__}: {error}", file=sys.stderr)
+        return 1
+    path = model.graph_file(data_dir, args.app, version)
+    leaked = sorted(str(c) for c in graph.controls.values() if source.secret in c.model_dump_json())
+    missing = sorted(before.keys() - after.keys())
+    if not found.stopped and not leaked:
+        model.write(graph, path)
+    meta = {
+        "app": f"{args.app} {version}, a scratch copy with made-up media",
+        "date": began.isoformat(timespec="minutes"),
+        "time": f"{took.seconds // 60} min {took.seconds % 60} s",
+        "ended early": found.stopped or "no",
+        "files of the scratch project that went missing": ", ".join(missing) or "none",
+        "new files in it": ", ".join(sorted(after.keys() - before.keys())) or "none",
+        "user text found in the graph": f"in {', '.join(leaked)}" if leaked else "none",
+    }
+    report = args.report_dir / f"{args.app}-{began:%Y%m%d-%H%M}-explore.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    named = {e.ui_id: (marks[e.ui_id], e.label, e.area) for e in entries}
+    report.write_text(render(found, again, named, how.areas, meta), encoding="utf-8", newline="\n")
+    for key, value in {**meta, **totals(found, again, named)}.items():
+        print(f"{key}: {value}")
+    print(f"graph: {path if path.exists() else 'not written'}")
+    print(f"report: {report}")
+    return 1 if found.stopped or leaked or missing else 0
 
 
 def _serve(args: argparse.Namespace, data_dir: Path) -> int:

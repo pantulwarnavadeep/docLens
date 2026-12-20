@@ -1,0 +1,79 @@
+<!doctype html>
+<!-- A made-up app to explore, with traps: things that must not be pressed, and things that
+     look harmless but ask, send or change something. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>Menus</title>
+<style>
+  body { margin: 0; font: 14px sans-serif; }
+  [hidden] { display: none !important; }
+  .menu, .dialog { border: 1px solid; padding: 8px; width: 300px; }
+</style>
+<body>
+<div id="timelinePanel">
+  <button id="file" aria-haspopup="menu">File</button>
+  <div class="menu" id="fileMenu" role="menu" hidden>
+    <button role="menuitem" id="recent">Open recent</button>
+    <button role="menuitem" data-side="a">Show effects</button>
+    <button role="menuitem" id="erase" aria-haspopup="dialog">Delete project…</button>
+    <button role="menuitem" id="export" class="opens">Export…</button>
+  </div>
+  <div class="dialog" id="exportDialog" role="dialog" aria-label="Export" hidden>
+    <h2>Export</h2>
+    <label>Format <select id="format"><option>MP4</option><option>WebM</option><option>Like holiday-video</option></select></label>
+    <button id="start">Export now</button>
+    <section class="part"><h3></h3><button class="opens">Details</button>
+      <button id="less" hidden>Fewer details</button></section>
+    <button id="never" class="opens">Reset list</button>
+  </div>
+
+  <div role="tablist" id="tabs">
+    <button role="tab" data-side="a">Effects</button>
+    <button role="tab" data-side="b">Sounds</button>
+  </div>
+  <p id="pane">Pick a list</p>
+  <button id="sound" hidden>Play sound</button>
+  <button id="effect" hidden>Blur</button>
+
+  <button id="plain">Make it pretty</button>
+  <button id="sends" class="opens">Statistics</button>
+  <div id="stats" hidden><button id="statsMore">More figures</button></div>
+
+  <button id="asks" class="trap">Tidy</button>
+  <button id="asksInPage" class="trap">Neaten</button>
+  <div class="dialog" id="sure" role="dialog" aria-label="Neaten" hidden>
+    <h2>Are you sure?</h2><button id="yes" class="opens">Yes</button>
+  </div>
+  <button id="changes" class="trap">Arrange</button>
+  <div class="clip" data-id="c_1">holiday-video.mp4</div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const show = (id, on = true) => { $(id).hidden = !on; };
+  window.project = 'as it was';
+  // What the app says about a project changes by itself: after each load this part has
+  // another name and its heading another number. They are the same controls all the same.
+  window.name = Number(window.name || 0) + 1;
+  const part = document.querySelector('.part');
+  part.setAttribute('aria-label', window.name % 2 ? 'No picture yet' : 'Picture');
+  part.querySelector('h3').textContent = `Opened ${window.name} times`;
+  part.querySelector('button').onclick = () => show('less');
+  document.addEventListener('click', (e) => fetch('package.json?pressed=' + (e.target.id || e.target.textContent)), true);
+  $('file').onclick = () => show('fileMenu', $('fileMenu').hidden);
+  $('export').onclick = () => { show('fileMenu', false); show('exportDialog'); };
+  document.querySelector('#tabs [data-side=a]').onclick = () => { show('effect'); show('sound', false); };
+  document.querySelector('#tabs [data-side=b]').onclick = () => { show('sound'); show('effect', false); };
+  $('sends').onclick = () => {
+    show('stats');
+    fetch('/api/secret', { method: 'POST', body: 'x' }).catch(() => {});
+    fetch('https://example.com/track').catch(() => {});
+  };
+  $('asks').onclick = () => confirm('Tidy everything?');
+  $('asksInPage').onclick = () => show('sure');
+  $('changes').onclick = () => { window.project = 'changed'; };
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') for (const id of ['fileMenu', 'exportDialog', 'sure']) show(id, false);
+  });
+</script>
+</body>
+</html>

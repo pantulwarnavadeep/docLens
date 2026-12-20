@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from doclens.apps.fablecut import explore as _explore
 from doclens.apps.fablecut import reach as _reach
 from doclens.apps.fablecut import registry as _registry
 from doclens.apps.fablecut import states as _states
@@ -21,6 +22,20 @@ from doclens.core.guide.targets import AppHints
 from doclens.core.registry import Registry
 from doclens.core.schemas import UIEntry
 from doclens.core.storage.pages import Page
+from doclens.core.uigraph.policy import Policy
+
+
+@dataclass(frozen=True)
+class Exploring:
+    """How to explore the app by itself, on a scratch project."""
+
+    policy: Policy
+    prepared: str
+    """The screen of `RegistrySource.screens` to start from."""
+    project: Callable[[str], str]
+    """The open project as text, given the app's URL. Must not change while exploring."""
+    areas: tuple[tuple[str, str], ...]
+    """(name, CSS) of the main parts of the window, for the report."""
 
 
 @dataclass(frozen=True)
@@ -51,6 +66,7 @@ class RegistrySource:
     """Controls to tag in the DevTools panel, for checking that tags last."""
     tag_state: str = ""
     """The screen of `screens` that has them all."""
+    exploring: Exploring | None = None
 
 
 @dataclass(frozen=True)
@@ -88,5 +104,11 @@ FABLECUT = LocalApp(
         kept_marks=_states.KEPT_MARKS,
         tag_targets=_states.TAG_TARGETS,
         tag_state=_states.TAG_STATE,
+        exploring=Exploring(
+            policy=_explore.POLICY,
+            prepared=_explore.PREPARED,
+            project=_explore.project_of,
+            areas=_explore.AREAS,
+        ),
     ),
 )

@@ -137,6 +137,21 @@ tag holds what `resolve.ts` saves of an element, so it is found, refused and hea
 same rules. `core/evals/devtools.py` drives the panel inside the real DevTools window, for
 the tests and for `tag-eval` (`tags_live.py`).
 
+### Exploration and the UI graph (P4)
+
+A screen is the set of controls and headings that can be seen at one moment
+(`lib/uimap/screen.ts`). The UI graph (`core/uigraph/model.py`) holds screens, and which
+click on which control leads from one to the next. `route()` gives the fewest clicks from
+what is on screen now to a control that is not. Controls are kept with the same evidence
+as tags, and all of the user's clips of one kind count as one control.
+
+`explore.py` opens an app's menus, tabs and dialogs breadth first. `policy.py` decides what
+it may press; `apps/<app>/explore.py` holds the app's allow and deny lists. Requests that
+could change or send something are refused in the browser, the project is compared after
+every click, and a dialog, download or new window ends the run. `replay()` then walks to
+each screen again in a new session. `lib/recorder.ts` makes the same kind of graph from the
+user's own clicks, and `doclens explore --add` merges it.
+
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
 
 ## Code layout

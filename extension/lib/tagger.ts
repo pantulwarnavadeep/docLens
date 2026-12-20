@@ -2,50 +2,17 @@
 // tagged elements again in the page as it is now.
 
 import type { AppPage } from './apps';
-import { isSensitive } from './locate';
 import type { Picked, PickEvent, TagExport, TagList, TagReply, TagState } from './messages';
 import { Picker, type Aim } from './picker';
 import { Pointer } from './pointer';
 import { changeTags, loadTags, merge, tagFrom, tagsFromFile, type Tag } from './tags';
 import { logHeals, type Heal } from './uimap/heal-log';
 import type { LiveMap } from './uimap/live';
+import { Places } from './uimap/places';
 import { Finder, type Saved } from './uimap/resolve';
-import { distance, drawnFor, type Snapshot } from './uimap/snapshot';
-import { parentOf } from './uimap/tree';
+import { distance, drawnFor } from './uimap/snapshot';
 import type { UiElement } from './uimap/types';
-
-const UNKNOWN = 'unknown';
-
-interface Place {
-  element: Element;
-  about: UiElement;
-}
-
-/** From the elements of the page to what the map says about them. */
-class Places {
-  private readonly places = new Map<Element, Place>();
-
-  constructor({ map, byId }: Snapshot) {
-    for (const about of map.elements) {
-      const element = byId.get(about.id)!;
-      this.places.set(element, { element, about });
-    }
-  }
-
-  /** The control at an element, or what else is there: a button's icon is the button. */
-  around(hit: Element): Place | null {
-    let area: Place | null = null;
-    for (let e: Element | null = hit; e; e = parentOf(e)) {
-      const field = e.localName === 'label' ? (e as HTMLLabelElement).control : null;
-      if (isSensitive(e) || (field && isSensitive(field))) return null;
-      const found = this.places.get(e) ?? (field && this.places.get(field));
-      if (!found) continue;
-      if (found.about.kind !== 'area') return found;
-      area ??= found;
-    }
-    return area;
-  }
-}
+import { versionOf } from './version';
 
 /** button “Export”, or its place in the page when it has no name. */
 function wordsFor(e: Saved | UiElement): string {
@@ -56,7 +23,6 @@ function wordsFor(e: Saved | UiElement): string {
 export class Tagger {
   private picker: Picker | null = null;
   private pointer: Pointer | null = null;
-  private version: Promise<string> | null = null;
   private looking: Promise<unknown> = Promise.resolve();
   /** Tags that were renewed since the page was loaded. */
   private readonly renewed = new Set<string>();
@@ -85,6 +51,10 @@ export class Tagger {
       picked: (hit) => end({ kind: 'doclens:picked', ...this.take(hit) }),
       cancelled: () => end({ kind: 'doclens:picked', cancelled: true }),
     });
+  }
+
+  get picking(): boolean {
+    return this.picker !== null;
   }
 
   stopPicking(): void {
@@ -117,7 +87,7 @@ export class Tagger {
   }
 
   private async look(): Promise<TagList> {
-    const version = await this.appVersion();
+    const version = await versionOf(this.app);
     const { [version]: tags = [], ...others } = await loadTags(this.app.app);
     const finder = new Finder(this.live.take(true).map);
     const healed = new Map<string, { before: string; after: Saved }>();
@@ -193,7 +163,7 @@ export class Tagger {
   }
 
   async export(): Promise<TagExport> {
-    const version = await this.appVersion();
+    const version = await versionOf(this.app);
     const tags = (await loadTags(this.app.app))[version] ?? [];
     return { file: { doclens: 'tags', format: 1, app: this.app.app, version, tags } };
   }
@@ -213,32 +183,13 @@ export class Tagger {
   }
 
   private async change(how: (tags: Tag[]) => Tag[]): Promise<void> {
-    return changeTags(this.app.app, await this.appVersion(), how);
+    return changeTags(this.app.app, await versionOf(this.app), how);
   }
 
   private async tag(id: string): Promise<Tag> {
-    const tags = (await loadTags(this.app.app))[await this.appVersion()] ?? [];
+    const tags = (await loadTags(this.app.app))[await versionOf(this.app)] ?? [];
     const tag = tags.find((t) => t.id === id);
     if (!tag) throw new Error('This tag is gone.');
     return tag;
-  }
-
-  /** The app's version, as the page's own server gives it. */
-  private async appVersion(): Promise<string> {
-    this.version ??= this.askVersion();
-    const version = await this.version;
-    if (version === UNKNOWN) this.version = null; // ask again next time
-    return version;
-  }
-
-  private async askVersion(): Promise<string> {
-    try {
-      const response = await fetch(new URL(this.app.versionUrl, location.origin));
-      const { version } = (await response.json()) as { version?: unknown };
-      if (response.ok && typeof version === 'string' && /^\w[\w.+-]{0,39}$/.test(version)) return version;
-    } catch {
-      // the server does not say
-    }
-    return UNKNOWN;
   }
 }

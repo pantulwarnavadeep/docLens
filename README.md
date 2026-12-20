@@ -148,6 +148,30 @@ This tags nine controls in the real panel, reloads, and checks where each tag po
 uv run doclens tag-eval fablecut --repo <FableCut clone>
 ```
 
+### Map the menus, tabs and dialogs
+
+This starts a separate FableCut with made-up media, opens its menus, tabs, panels and
+dialogs, and stores which click leads where:
+
+```sh
+uv run doclens explore fablecut --repo <FableCut clone>
+```
+
+It never uses the FableCut you have open. It presses only controls that are known to just
+open something, blocks every request that could change or send anything, and stops if the
+project changes or something asks for confirmation. The report in `evals/reports/` lists
+every click. The graph goes to `data/uigraph/` and stays on this machine.
+
+You can also show it the way yourself: in the **DocLens** tab of DevTools press
+**Record my clicks**, use FableCut, then **Export recording** and add the file:
+
+```sh
+uv run doclens explore fablecut --add <recording.json>
+```
+
+While recording, your clicks work as always, so use a project you do not mind changing.
+Only clicks are recorded, never what you type. Answers do not use the graph yet (P5).
+
 ## Checks
 
 CI runs these in `backend/`:

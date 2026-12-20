@@ -5,6 +5,7 @@ decided by the app's own list of CSS selectors, which the extension never sees: 
 that `Show` draws has to stand on that element.
 """
 
+import contextlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -101,10 +102,8 @@ def check(panel: Panel, send: Send, results: Sequence[Result], name: str) -> Non
     expected = {r.target.label: r.expected for r in results}
     # The app may still be loading the project. The panel looks again by itself.
     each = "Object.entries(args[0]).every(([l, s]) => row(l)?.dataset.status === s)"
-    try:
+    with contextlib.suppress(PanelError):  # the table says what was shown instead
         panel.wait(f"return {each}", expected)
-    except PanelError:
-        pass  # the table says what was shown instead
     shown = panel.tags()
     for r in results:
         r.after[name] = shown.get(r.target.label, "no tag")

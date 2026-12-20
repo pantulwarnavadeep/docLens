@@ -21,6 +21,10 @@ export const APPS: AppPage[] = [
     // Checked by hand against v1.24.0.
     ui: {
       userContent: [
+        { selector: '.clip.c-video', label: 'Video clip' },
+        { selector: '.clip.c-audio', label: 'Audio clip' },
+        { selector: '.clip.c-image', label: 'Image clip' },
+        { selector: '.clip.c-text', label: 'Title clip' },
         { selector: '.clip[data-id]', label: 'Clip' },
         { selector: '.bin-item[data-media-id]', label: 'Media item' },
         { selector: '.comp-item', label: 'Composition' },

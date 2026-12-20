@@ -2,26 +2,58 @@
 // and only on a page it recognises as a known app. Guide mode points; it never clicks or
 // types.
 
-import { APPS, detectApp } from '@/lib/apps';
+import { APPS, detectApp, type AppPage } from '@/lib/apps';
 import { StepGuide } from '@/lib/guide';
 import {
   isToPage,
   type PickEvent,
   type PingReply,
   type PointResult,
+  type RecordEvent,
+  type RecordStatus,
   type StartReply,
+  type ToRecorder,
   type ToTagger,
 } from '@/lib/messages';
+import { clearRecording, loadRecording, Recorder } from '@/lib/recorder';
 import { Tagger } from '@/lib/tagger';
 import { compact } from '@/lib/uimap/compact';
 import { logHeals } from '@/lib/uimap/heal-log';
 import { LiveMap } from '@/lib/uimap/live';
 import { Finder } from '@/lib/uimap/resolve';
+import { openAt, screenOf } from '@/lib/uimap/screen';
+import { versionOf } from '@/lib/version';
 
 const NO_APP = 'this page is not a known app';
 
 /** Tell the DevTools panel. It may have been closed meanwhile. */
-const report = (event: PickEvent) => void browser.runtime.sendMessage(event).catch(() => undefined);
+const report = (event: PickEvent | RecordEvent) => void browser.runtime.sendMessage(event).catch(() => undefined);
+
+let recorder: Recorder | null = null;
+
+async function record(app: AppPage, live: LiveMap, tagger: Tagger, message: ToRecorder): Promise<unknown> {
+  const kept = await loadRecording(app.app, await versionOf(app));
+  const idle: RecordStatus = { on: false, steps: kept.steps.length, screens: Object.keys(kept.screens).length };
+  switch (message.kind) {
+    case 'doclens:record':
+      await recorder?.stop();
+      recorder = null;
+      if (!message.on) return record(app, live, tagger, { kind: 'doclens:record-status' });
+      recorder = new Recorder(live, await loadRecording(app.app, kept.version), () => tagger.picking, (status) =>
+        report({ kind: 'doclens:recorded', ...status }),
+      );
+      return recorder.status;
+    case 'doclens:record-status':
+      return recorder?.status ?? idle;
+    case 'doclens:record-export':
+      return { file: kept };
+    case 'doclens:record-clear':
+      await recorder?.stop();
+      recorder = null;
+      await clearRecording();
+      return { on: false, steps: 0, screens: 0 } satisfies RecordStatus;
+  }
+}
 
 async function answer(tagger: Tagger, message: ToTagger): Promise<unknown> {
   switch (message.kind) {
@@ -129,7 +161,23 @@ export default defineContentScript({
         sendResponse({ error: NO_APP });
         return;
       }
-      answer(at.tagger, message).then(sendResponse, (error: unknown) =>
+      if (message.kind === 'doclens:screen') {
+        sendResponse({ screen: screenOf(at.live.take().map, new Set(message.known)) });
+        return;
+      }
+      if (message.kind === 'doclens:at') {
+        const e = openAt(at.live.take().map, message.key);
+        sendResponse({ at: e && [e.scope, e.locators.find((l) => l.by === 'css')?.value] });
+        return;
+      }
+      const reply =
+        message.kind === 'doclens:record' ||
+        message.kind === 'doclens:record-status' ||
+        message.kind === 'doclens:record-export' ||
+        message.kind === 'doclens:record-clear'
+          ? record(at.app, at.live, at.tagger, message)
+          : answer(at.tagger, message);
+      reply.then(sendResponse, (error: unknown) =>
         sendResponse({ error: error instanceof Error ? error.message : String(error) }),
       );
       return true; // the answer comes later

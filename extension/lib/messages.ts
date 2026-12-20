@@ -1,5 +1,6 @@
 // Messages between the side panel and the content script, and the API's shapes.
 
+import type { Recording } from './recorder';
 import type { Tag, TagFile } from './tags';
 import type { Saved } from './uimap/resolve';
 
@@ -103,7 +104,12 @@ export type ToPage =
   | { kind: 'doclens:save'; ids?: string[] }
   /** Find saved elements again. With `log`, repairs are written to the healing log. */
   | { kind: 'doclens:find'; saved: Saved[]; log?: boolean }
-  | ToTagger;
+  /** The screen as it is now (lib/uimap/screen). `known`: keys already kept. */
+  | { kind: 'doclens:screen'; known?: string[] }
+  /** Where the control with this key of a screen is now. */
+  | { kind: 'doclens:at'; key: string }
+  | ToTagger
+  | ToRecorder;
 
 /** From the DevTools panel. */
 export type ToTagger =
@@ -118,6 +124,23 @@ export type ToTagger =
   | { kind: 'doclens:tag-export' }
   | { kind: 'doclens:tag-import'; json: string }
   | { kind: 'doclens:tag-copy'; from: string };
+
+/** From the DevTools panel: note which click leads from which screen to which. */
+export type ToRecorder =
+  | { kind: 'doclens:record'; on: boolean }
+  | { kind: 'doclens:record-status' }
+  | { kind: 'doclens:record-export' }
+  | { kind: 'doclens:record-clear' };
+
+export interface RecordStatus {
+  on: boolean;
+  steps: number;
+  screens: number;
+}
+
+/** From the content script to the panel, after each recorded click. */
+export type RecordEvent = { kind: 'doclens:recorded' } & RecordStatus;
+export type RecordExport = { file: Recording } | { error: string };
 
 export interface Picked {
   saved: Saved;
@@ -158,7 +181,7 @@ export type TagExport = { file: TagFile } | { error: string };
 export interface Relay {
   kind: 'doclens:relay';
   tab: number;
-  message: ToTagger;
+  message: ToTagger | ToRecorder;
 }
 
 export interface PingReply {

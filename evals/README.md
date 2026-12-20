@@ -9,6 +9,8 @@
 - UI map: `doclens map-eval fablecut --repo <FableCut clone>` needs no task file and no model.
 - Saved controls: `doclens locate-eval fablecut --repo <FableCut clone>`, also without a model.
 - Tags: `doclens tag-eval fablecut --repo <FableCut clone>`, in the real DevTools window.
+- Exploration: `doclens explore fablecut --repo <FableCut clone>` maps a scratch copy, then
+  walks to every screen again in another one. The report holds the full action log.
 - `reports/`: Markdown reports, metrics and per-case grades only. Full answers,
   guide plans and screenshots are written to `data/evals/` and stay on this machine.
 

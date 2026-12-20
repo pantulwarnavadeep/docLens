@@ -21,9 +21,14 @@ header {
   align-items: baseline;
   margin-bottom: 8px;
 }
-h1 {
+h1,
+h2 {
   font-size: 14px;
   margin: 0;
+}
+.recording {
+  border-top: 1px solid light-dark(#e5e7eb, #4b5563);
+  padding: 10px 0;
 }
 p {
   margin: 8px 0;
