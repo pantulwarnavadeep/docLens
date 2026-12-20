@@ -106,6 +106,18 @@ types, never reads input values, and skips password and payment fields.
 Chromium with the extension loaded and grade where the cursor was drawn against
 the control's own element, measured independently.
 
+### UI map (P1)
+
+`extension/lib/uimap` lists what is on the page now: controls, headings, dialogs,
+canvases and frames, each with role, name, state, box, the panels around it, the text
+beside it and several ways to find it again. It looks into open and closed shadow roots
+and same-origin frames. Hidden, covered and scrolled-away controls are listed and marked
+as such. Password, payment and one-time-code fields are only counted, field values are
+never read, and the user's own names are cut out. `compact.ts` turns the map into short
+lines for a prompt. Nothing uses the map for answers yet; that is P5.
+
+`core/evals/uimap.py` and `uimap_live.py` compare it with Chrome's accessibility tree.
+
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
 
 ## Code layout

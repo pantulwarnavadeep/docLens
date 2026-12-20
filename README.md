@@ -114,6 +114,14 @@ uv run --extra ml doclens guide-eval fablecut # model plans, then the live run
 Crawling, ingesting and indexing again only process pages whose content changed. Crawled docs stay in
 `data/` for your own use. Do not redistribute them.
 
+The UI map (the list of what is on the page right now, which Guide mode will choose
+from) is checked against Chrome's own accessibility tree, in 26 states of a FableCut
+copy with made-up media:
+
+```sh
+uv run doclens map-eval fablecut --repo <FableCut clone>
+```
+
 ## Checks
 
 CI runs these in `backend/`:
@@ -131,6 +139,9 @@ npm ci
 npm run compile
 npm run build
 ```
+
+With the extension built and `uv run playwright install chromium` done, `pytest` also
+runs the browser tests in `tests/browser/`; otherwise it skips them.
 
 ## Layout
 

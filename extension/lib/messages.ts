@@ -93,7 +93,9 @@ export type ToPage =
   | { kind: 'doclens:point'; step: Step }
   /** Show the first step that has something to point at. */
   | { kind: 'doclens:start'; steps: Step[] }
-  | { kind: 'doclens:clear' };
+  | { kind: 'doclens:clear' }
+  /** What is on the page now (lib/uimap). `maxChars` adds the short form for a prompt. */
+  | { kind: 'doclens:map'; maxChars?: number };
 
 export interface PingReply {
   app: string | null;

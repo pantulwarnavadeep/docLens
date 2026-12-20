@@ -198,6 +198,19 @@ cloud models receive UI state and question text only.
 | D6 Auto mode | Tests prove unconfirmed destructive steps are blocked |
 | D7 Hardening | Version tags, CI re-index on change, evals in CI, README |
 
+### DOM-first grounding (replaces the rest of D5 and D6)
+
+| Step | Done when | Status |
+|---|---|---|
+| P1 UI map | Share of visible controls captured, with shadow DOM and frame cases | Done |
+| P2 Locators and self-healing | Stored locators resolve after a reload and a changed page | |
+| P3 DevTools panel and tags | 5 tagged elements resolve after a reload | |
+| P4 Exploration and UI graph | Menu bar, main panels and export flow covered, no destructive action | |
+| P5 Matching docs to the UI | 40 doc tasks, with "not on screen" cases | |
+| P6 Cursor on the matcher | 20 scripted tasks, at least 90% step success on DOM controls | |
+| P7 Auto mode | Tests prove unconfirmed destructive steps are blocked | |
+| P8 Versions | A new app version is noticed and checked | |
+
 ### Retrieval follow-ups (not started)
 
 - **Held-out evaluation.** Write new questions without looking at retrieval results, freeze

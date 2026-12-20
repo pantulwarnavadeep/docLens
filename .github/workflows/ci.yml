@@ -41,3 +41,15 @@ jobs:
       - run: npm ci
       - run: npm run compile
       - run: npm run build
+      # The UI map is tested in a real browser, on pages made for it.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.13.17"
+      - run: uv sync --locked
+        working-directory: backend
+      - run: uv run playwright install --with-deps chromium
+        working-directory: backend
+      - run: uv run pytest tests/browser
+        working-directory: backend
+        env:
+          DOCLENS_BROWSER_TESTS: "1"

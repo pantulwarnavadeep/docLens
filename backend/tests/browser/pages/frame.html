@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Inside</title>
+<style>body { margin: 0; } button { position: absolute; left: 20px; top: 10px; width: 100px; height: 24px; }</style>
+<button id="inFrame">In frame</button>
+<x-deep></x-deep>
+<script>
+  document.querySelector('x-deep').attachShadow({ mode: 'open' }).innerHTML =
+    '<button style="position:absolute;left:150px;top:10px">Shadow in frame</button>';
+</script>

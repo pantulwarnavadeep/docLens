@@ -191,6 +191,15 @@ def main() -> int:
     guide_eval_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
     _model_args(guide_eval_parser)
 
+    map_parser = commands.add_parser(
+        "map-eval", help="check the extension's UI map against Chrome, screen by screen"
+    )
+    map_parser.add_argument("app", choices=guided)
+    map_parser.add_argument("--extension", type=Path, default=EXTENSION_BUILD)
+    map_parser.add_argument("--repo", type=Path, help="the app repo's root folder")
+    map_parser.add_argument("--port", type=int, help="port for the app")
+    map_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
+
     eval_parser = commands.add_parser("eval", help="grade retrieval and answers on a Q/A set")
     eval_parser.add_argument("app", choices=sorted(APPS))
     eval_parser.add_argument(
@@ -231,6 +240,8 @@ def main() -> int:
             return _answer(args, args.data_dir)
         if args.command == "guide":
             return _guide(args, args.data_dir)
+        if args.command == "map-eval":
+            return _map_eval(args, args.data_dir)
         if args.command == "guide-eval":
             return _guide_eval(args, args.data_dir)
         if args.command == "serve":
@@ -733,6 +744,83 @@ def _guide_eval(args: argparse.Namespace, data_dir: Path) -> int:
     print(f"report             {report}")
     print(f"screenshots        {shots}")
     return 0
+
+
+def _map_eval(args: argparse.Namespace, data_dir: Path) -> int:
+    """Every screen of a scratch project: the UI map, and Chrome's own view of the page."""
+    import json
+    import shutil
+    import tempfile
+    from datetime import datetime
+
+    from doclens.core.evals import uimap
+    from doclens.core.evals.guide_live import VIEWPORT, extension_browser
+    from doclens.core.evals.uimap_live import places_of, read_truth
+
+    source = LOCAL_APPS[args.app].registry
+    assert source is not None
+    root = _repo_root(args.app, args.repo)
+    if root is None:
+        return 1
+    stem = f"{args.app}-{datetime.now():%Y%m%d-%H%M}-ui-map"
+    maps = data_dir / "evals" / stem
+    maps.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="doclens-map-"))
+    results, leaks, short = [], [], []
+    try:
+        media = source.make_media(folder / "media")
+        with (
+            extension_browser(args.extension) as browser,
+            source.serve(root, folder / "project", args.port or source.default_port) as url,
+        ):
+            page = browser.page
+            page.set_viewport_size({"width": VIEWPORT[0], "height": VIEWPORT[1]})
+            page.goto(url)
+            page.wait_for_selector(source.ready_selector)
+            page.wait_for_timeout(1200)  # scripts finish building panels and tracks
+            for n, state in enumerate(source.screens(page, media), 1):
+                reply = browser.send(url, {"kind": "doclens:map", "maxChars": 12000})
+                if "map" not in reply:
+                    raise RuntimeError(f"no map for {state!r}: {reply}")
+                truth = read_truth(page)
+                ui_map = reply["map"]
+                layout = page.evaluate("document.documentElement.dataset.layout || ''")
+                places = places_of(page, ui_map["elements"])
+                result = uimap.compare(state, layout, ui_map, places, truth)
+                results.append(result)
+                short.append(reply["compact"])
+                text = json.dumps(reply, ensure_ascii=False, indent=1)
+                if source.secret in text:
+                    leaks.append(state)
+                (maps / f"{n:02}.json").write_text(text, encoding="utf-8")
+                page.screenshot(path=str(maps / f"{n:02}.png"))
+                print(
+                    f"{state:<24} {result.captured:>3}/{result.truth:<3} extra {result.extra:<3} "
+                    f"unnamed {result.unnamed:<2} {result.ms} ms",
+                    flush=True,
+                )
+    except Exception as error:  # the server, the browser or the extension failed
+        print(f"error: stopped after {len(results)} screens: {error}", file=sys.stderr)
+        return 1
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    meta = {
+        "app": args.app,
+        "date": datetime.now().isoformat(timespec="minutes"),
+        "checked against": "Chrome's accessibility tree, DOM snapshot and event listeners",
+        "user text found in a map": f"{len(leaks)} of {len(results)} screens"
+        + (f" ({', '.join(leaks)})" if leaks else ""),
+        "short form, 12,000 characters": "every control that can be used right away fits in "
+        f"{sum(s['usableLeft'] == 0 for s in short)} of {len(short)} screens",
+    }
+    report = args.report_dir / f"{stem}.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(uimap.render(results, meta), encoding="utf-8")
+    for key, value in uimap.totals(results).items():
+        print(f"{key:<18} {f'{value:.1%}' if isinstance(value, float) and value <= 1 else value}")
+    print(f"leaks              {leaks or 'none'}")
+    print(f"report             {report}")
+    return 1 if leaks else 0
 
 
 def _serve(args: argparse.Namespace, data_dir: Path) -> int:

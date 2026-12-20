@@ -3,14 +3,16 @@
 Set FABLECUT_REPO to the clone's root folder (the one holding package.json).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from doclens.apps.fablecut import reach as _reach
 from doclens.apps.fablecut import registry as _registry
+from doclens.apps.fablecut import states as _states
 from doclens.apps.fablecut.areas import AREA_RULES_VERSION, classify_area
 from doclens.apps.fablecut.server import running
 from doclens.apps.fablecut.sources import APP, load_pages
@@ -36,6 +38,12 @@ class RegistrySource:
     default_port: int
     hints: AppHints
     """How to get to controls that are not on screen."""
+    make_media: Callable[[Path], list[Path]]
+    """Test media, written to a folder."""
+    screens: Callable[[Any, list[Path]], Iterator[str]]
+    """Walk a scratch project through its screens, for checking the UI map."""
+    secret: str
+    """Part of every name `screens` gives: user text that must not be in a map."""
 
 
 @dataclass(frozen=True)
@@ -67,5 +75,8 @@ FABLECUT = LocalApp(
         ready_selector="#timelinePanel",
         default_port=7787,
         hints=_reach.HINTS,
+        make_media=_states.make_media,
+        screens=_states.screens,
+        secret=_states.SECRET,
     ),
 )

@@ -6,6 +6,7 @@
 - `fablecut/guide.toml`: 49 Guide-mode tasks; the file header explains the format.
 - `fablecut/guide-fresh.toml`: 9 tasks written after the cursor fixes (`--tasks`).
   Run with `doclens guide-eval fablecut --repo <FableCut clone>`.
+- UI map: `doclens map-eval fablecut --repo <FableCut clone>` needs no task file and no model.
 - `reports/`: Markdown reports, metrics and per-case grades only. Full answers,
   guide plans and screenshots are written to `data/evals/` and stay on this machine.
 
@@ -67,3 +68,17 @@ All graded in code against the live page.
 | Shown as | Per step: DOM selector, accessible name, keys, text only, not found, canvas |
 | Latency | Pointing per step (in the page); planning per task, split into retrieval, rate-limit waiting and model inference |
 | Model usage | Requests, prompt and completion tokens, models used, tasks needing a retry |
+
+## UI map metrics
+
+The map the extension builds is compared with Chrome's accessibility tree, element by
+element, in each state of the app. The run fails if a planted user name shows up in a map.
+
+| Metric | Meaning |
+|---|---|
+| Coverage | Of the visible controls Chrome knows, the share the map lists as visible |
+| Extra | Visible things in the map that Chrome does not call controls (clips, drag handles) |
+| Name agreement | Names equal to Chrome's, ignoring icons, case and key hints. Fields named by their label where Chrome uses the tooltip are listed apart |
+| Box agreement | Boxes within 1.5 px of Chrome's |
+| Told apart | Visible controls that read differently from every other one |
+| React to a click, but are not listed | Elements with their own click listener that are in neither list |

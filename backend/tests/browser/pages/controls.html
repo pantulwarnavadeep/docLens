@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- A made-up page with the cases the UI map must handle. `#timelinePanel` makes the
+     extension take it for a known app. Nothing here is copied from a real product. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>Fixture</title>
+<style>
+  body { margin: 0; font: 14px sans-serif; }
+  #timelinePanel { position: relative; padding: 10px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .hidden { display: none; }
+  .chip { cursor: pointer; width: 80px; height: 20px; }
+  #scroller { width: 200px; height: 60px; overflow: auto; }
+  #scroller div { height: 300px; }
+  #cover { position: absolute; left: 600px; top: 0; width: 200px; height: 60px; }
+  #sheet { position: absolute; left: 600px; top: 0; width: 200px; height: 60px; background: #ccc; }
+  iframe { border: 5px solid black; padding: 3px; width: 300px; height: 80px; }
+</style>
+<body>
+<div id="timelinePanel">
+  <h2>Tools</h2>
+  <button id="split" title="Split at playhead (S)">✂ Split <kbd>S</kbd></button>
+  <button id="lock" aria-label="Lock track" aria-pressed="true">🔒</button>
+  <button data-testid="save-button" disabled>Save</button>
+  <button class="on" data-tab="color">Color</button>
+  <button class="dup">Delete</button>
+  <button class="dup">Delete</button>
+  <a href="#x">Read more</a>
+  <div class="chip" id="chip">Custom chip</div>
+  <details id="more"><summary>More options</summary><button id="folded">Folded</button></details>
+
+  <section aria-label="Transform">
+    <h3>Transform</h3>
+    <div class="row"><span>Position X</span><input type="number" value="4242"><button class="kf">◆</button></div>
+    <div class="row"><label>Opacity <input type="range" value="50"></label></div>
+    <div class="row"><label><input type="checkbox" checked> Loop</label></div>
+    <div class="row"><span>Blend</span><select><option>Normal</option><option>Multiply</option></select></div>
+  </section>
+
+  <section aria-label="Look">
+    <div class="row"><span>Scale</span><input type="range" title="Ctrl-click: reset"><button class="kf">◇</button></div>
+    <select title="Pick one"><option>Animate in…</option><option>Fade</option></select>
+  </section>
+  <div class="row"><span>Below</span><span><input type="number" title="Quieter counts as silence"> dB</span></div>
+  <div class="mix-strip" data-strip="A1">
+    <div class="mix-name">A1</div><input type="range" title="Track pan"><input type="range" title="Track fader">
+  </div>
+  <div class="mix-strip bus" data-strip="B1">
+    <div class="mix-name">My band 2</div><input type="range" title="Bus fader">
+  </div>
+  <div class="track-head" data-track="V1"><button aria-label="Mute">m</button></div>
+  <div class="track-head" data-track="V2"><button aria-label="Mute">m</button></div>
+  <nav aria-label="Tools bar">
+    <span>Far heading</span><button>One</button><button>Two</button><button>Three</button>
+    <button>Four</button><button>Five</button><button>Six</button><button>Seven</button>
+  </nav>
+
+  <label for="file" class="chip" id="importLabel">+ Import</label>
+  <input type="file" id="file" class="sr-only">
+
+  <form>
+    <input type="password" aria-label="Password" value="hunter2">
+    <input autocomplete="cc-number" aria-label="Card number" value="4111111111111111">
+    <input type="text" aria-label="Search" value="typed-by-user">
+    <textarea aria-label="Notes">written-by-user</textarea>
+    <div contenteditable="true" aria-label="Script">spoken-by-user</div>
+  </form>
+
+  <div class="clip" data-id="c_1" title="holiday-video.mp4"><span class="clip-label">V · holiday-video.mp4</span><button class="kf">✕</button></div>
+  <button id="source">holiday-video.mp4 ▾</button>
+  <p>Holiday-Video is offline</p><button id="relink">↻</button>
+  <button id="dupe">Duplicate “holiday-video”</button>
+
+  <div id="scroller"><div></div><button id="far">Far down</button></div>
+  <button id="cover">Covered</button>
+  <div id="sheet"></div>
+  <canvas id="ruler" width="200" height="20" aria-label="Time ruler"></canvas>
+
+  <div id="dialog" class="hidden" role="dialog" aria-labelledby="dialogTitle">
+    <h2 id="dialogTitle">Export</h2>
+    <button id="start">Start export</button>
+  </div>
+  <button id="open" onclick="document.getElementById('dialog').classList.remove('hidden')">Open dialog</button>
+</div>
+
+<x-open id="openHost"></x-open>
+<x-closed id="closedHost"></x-closed>
+<iframe id="inner" src="frame.html" title="Same site"></iframe>
+<iframe id="foreign" title="Other site"></iframe>
+<script>
+  const open = document.getElementById('openHost').attachShadow({ mode: 'open' });
+  open.innerHTML = '<button id="inOpen">In open shadow</button><x-nested></x-nested>';
+  open.querySelector('x-nested').attachShadow({ mode: 'open' }).innerHTML = '<button>In nested shadow</button>';
+  document.getElementById('closedHost').attachShadow({ mode: 'closed' }).innerHTML =
+    '<button>In closed shadow</button>';
+  // The same server under its other name is another origin.
+  document.getElementById('foreign').src = location.href.replace('127.0.0.1', 'localhost').replace('controls', 'frame');
+</script>
+</body>
+</html>
