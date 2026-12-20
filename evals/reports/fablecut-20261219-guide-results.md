@@ -1,8 +1,11 @@
 # FableCut Guide mode (D5): results and limitations
 
-**20B is complete (49 of 49 tasks). 120B is partial (11 of 49)** and resumes as Groq's free
-quota refills. 120B's 11 tasks are the first in the file, all of the easiest kind, so its
-rates are not an estimate for all 49 and cannot be set against 20B's full result.
+**Both models are complete: 49 of 49 tasks each.** Full-task success, all tasks:
+**120B 89.8% (44/49), 20B 85.7% (42/49)**. Each model ran once, and two tasks apart is too
+close to call one better: 120B alone passed four tasks and 20B alone passed two.
+
+Three of the failures are shared and are not the models' fault: two where our candidate list
+left out the control, and one question the docs do not answer (see Failures).
 
 Oracle, 120B and 20B are three separate results and must not be averaged.
 
@@ -43,52 +46,77 @@ The middle row is the result to use. The other metrics are as generated:
   before any model was asked. The model itself declined two (no-voiceover, no-multicam).
 - **Mixed code versions:** 26 plans were made before the "+V" fix (#101) and 23 after it,
   including add-video-track and shortcuts-help, which were planned again because of it.
+  For 120B it is 10 before and 39 after.
 
 Report: `fablecut-20261219-1236-guide-groq-gpt-oss-20b.md`. Earlier partial runs (28 tasks):
 71.4% as first run, 78.6% with the extension fixed (`-1202-` and `-1206-`).
 
-## 120B plans, 11 of 49 tasks (partial, all "single")
+## 120B plans, 49 of 49 tasks
 
-Task success 81.8% (9/11), control identification 81.8%, step correctness 100%, cursor
-positioning 100%. No unavailable control or unsupported request has been tested. Results are
-identical before and after the extension fix. Report: `-1206-guide-groq-gpt-oss-120b.md`.
+| Complete task success | Score |
+|---|---|
+| **As generated** | **89.8% (44/49)** |
+| Also accepting the refusal of ruler-click (our question was wrong) | 91.8% (45/49) |
+
+| Metric | Value |
+|---|---|
+| Control identification | 90.0% |
+| Step correctness | 96.8% |
+| Cursor positioning | 100% |
+| Unavailable control: no cursor | 100% |
+| Unsupported requests rejected | 100% (6/6; four by the score threshold, two by the model) |
+| Supported questions wrongly rejected | 1 (ruler-click) |
+
+| single | multi | dialog | hidden | menu | scroll | canvas | unavailable | unsupported |
+|---|---|---|---|---|---|---|---|---|
+| 19/20 | 3/3 | 3/5 | 2/2 | 4/4 | 3/3 | 2/3 | 2/3 | 6/6 |
+
+No model failure was retried as an outage in this run. It was interrupted once, when the
+editor session closed, and resumed from 46 saved plans. Report:
+`fablecut-20261220-1601-guide-groq-gpt-oss-120b.md`. Earlier partial run (11 tasks): 81.8%.
 
 ## Latency and usage
 
-| | 20B (49 tasks) | 120B (11 tasks) |
+| | 20B | 120B |
 |---|---|---|
 | Retrieval per task, median | 1.7 s | 1.7 s |
-| Model inference per task, median / p90 / max | 2.1 / 5.8 / 10.8 s | 1.7 / 3.7 / 3.8 s |
-| Rate-limit waiting, total | 48,700 s (13.5 h) | 353 s |
-| Requests in the saved plans | 93 | 15 |
-| Tasks needing a second try | 18 | 4 |
-| Tokens, prompt / completion | 306,839 / 29,243 | 73,335 / 8,790 |
+| Model inference per task, median / p90 / max | 2.1 / 5.8 / 10.8 s | 2.0 / 4.6 / 8.5 s |
+| Rate-limit waiting, total | 48,700 s (13.5 h) | 40,153 s (11.2 h) |
+| Requests in the saved plans | 93 | 89 |
+| Tasks needing a second try | 18 | 18 |
+| Tokens, prompt / completion | 306,839 / 29,243 | 306,952 / 37,757 |
 
 Waiting is not in the retrieval or inference rows. 20B's total leaves out about 2.5 hours
 between attempts at gain-no-clip, when the limit of 100 requests a day was reached, and the
-discarded first attempt at zoom-fit-narrow.
+discarded first attempt at zoom-fit-narrow. 120B's leaves out the wait cut off by the
+interruption.
 
 ## Failures
 
-| Task | Model | Cause | State |
+| Task | Model | Cause | Whose |
 |---|---|---|---|
-| solo-track | both | No target given. 20B also said the **S** key solos a track; S splits clips | Open, model |
-| add-track-and-lock | 20B | No target for the "+V" step. Planned before the "+V" fix, so this may be our check | Open, not rerun |
-| export-file-name | 20B | Chose the delivery panel's "File name" field instead of the dialog's "Save as" | Open, model |
-| import-url-flow | 20B | Targets only the first of three steps | Open, model |
-| title-font-scroll | 20B | Pointed at "Google font" three times, never at the font list | Open, model |
-| zoom-fit-narrow | 20B | Invalid JSON on the first attempt | Open, model |
-| ruler-click | 20B | Declined; the docs do not cover it | Our question is wrong |
-| add-video-track | 120B | Our check dropped the "+V" target. Fixed; 20B now passes | To be planned again |
+| solo-track | both | The solo button was not among the 40 controls offered, so no model could choose it. 20B's text was also wrong: it said the **S** key solos a track; S splits clips | Ours: candidate list |
+| import-url-flow | both | The link field and the Import button were not offered; only **+ URL** was | Ours: candidate list |
+| ruler-click | both | Declined; the docs do not cover it | Ours: the question |
+| new-project | 120B | Described the docs' online "home page" route and never gave the Projects button (offered) | Model |
+| font-no-clip | 120B | Pointed at "Google font" twice, never at the font list (offered) | Model |
+| title-font-scroll | 20B | The same miss on the same question | Model |
+| add-track-and-lock | 20B | Chose no target for the "+V" step (offered) | Model |
+| export-file-name | 20B | Chose the delivery panel's "File name" field instead of the dialog's "Save as" (both offered) | Model |
+| zoom-fit-narrow | 20B | Invalid JSON on the first attempt | Model |
+
+"Offered" was checked by rebuilding the candidate list for these questions after the runs.
+title-font-scroll and font-no-clip ask the same question; each model passed one and failed the
+other, so that difference looks like chance.
 
 Passed, but with faults the score does not show:
 
-- **Wrong menu name:** lock-clip-no-clip says "Clip lock"; the menu says "Lock clip". Our
-  wording check had rejected "Lock clip" in lock-clip-menu because no excerpt contains it, and
-  "Disable clip" likewise, although both are the controls' real labels. This costs second
-  tries and may be what pushed the model to the wrong name. Left as is until 120B is done, so
-  both models are judged by the same check.
-- **Internal id shown to the user:** gain-no-clip's instruction contains "insp:audio-time:gain".
+- **Real control names rejected.** Our wording check rejects bold names that no excerpt
+  contains, even when they are the control's own label: "Lock clip", "Disable clip",
+  "+ Title", "⬇ Export", "✂ Split". This caused many of the second tries in both runs, and may
+  have pushed 20B to write "Clip lock" for "Lock clip".
+- **Internal ids shown to the user,** for example "(btnExport)" or "(insp:audio-time:gain)",
+  in the steps of 4 tasks with 20B and 2 with 120B.
 
 Also fixed earlier: the cursor went to another button named "Export" when the intended one was
 hidden; 11 of 49 questions were never sent because of a high size estimate (#97); plans were
@@ -101,9 +129,11 @@ lost if a run was interrupted (#98).
 - **Text-only steps can hide a miss.** A step without a target draws nothing and does not
   fail a task unless an expected control goes unnamed, and wrong step text is not graded
   (the **S** error in solo-track was found by reading).
+- **One run per model.** Differences of a task or two are within chance.
 - **Tasks and fixes share one set.** The bugs were found and fixed on these tasks, which
   were written by the developer. One app, one version (1.24.0).
-- **Candidate limit.** The model sees 40 of 312 controls, chosen by shared words.
+- **Candidate limit.** The model sees 40 of 312 controls, chosen by shared words. Two tasks
+  failed in both runs because a needed control was not among them.
 - **126 of 312 controls have no selector** and rely on a name match, or show as keys or text.
 - **Simulated user.** Clicks and right-clicks come from the runner on an empty project, in
   headless Playwright Chromium. Chrome and Edge themselves have not been tested.
@@ -111,7 +141,11 @@ lost if a run was interrupted (#98).
 - **Free-tier speed.** Prompts of 4,000-6,000 tokens under an 8,000-a-minute limit mean
   about one question a minute, and roughly 27 a day per model.
 
-## To finish
+## Recommended before Auto mode (not started)
 
-Plan the other 38 tasks with 120B, and add-video-track again, with
-`doclens guide-eval fablecut --model groq-gpt-oss-120b --resume <plans file> --wait-quota`.
+1. Candidate list: offer the solo button, and the controls inside a dialog whose opening
+   button is offered.
+2. Wording check: accept a control's own label.
+3. Reject internal ids in instructions.
+4. Replace the ruler-click question, and rerun on held-out questions: these tasks have now
+   been used to find the bugs.
