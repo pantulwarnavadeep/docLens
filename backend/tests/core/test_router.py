@@ -234,6 +234,21 @@ def test_daily_quota_is_waited_out_when_the_wait_is_allowed():
     assert time.sleeps == []
 
 
+def test_failure_says_when_the_first_model_is_back():
+    a = FakeModel("a", [RateLimited("per day", retry_after=334.0, exhausted=True)])
+    b = FakeModel("b", [RateLimited("per day", retry_after=1213.0, exhausted=True)])
+    c = FakeModel("c", [ProviderError("404"), ProviderError("404")])
+    r, time = router([a, b, c])
+    with pytest.raises(AllModelsFailed) as first:
+        r.generate(MESSAGES)
+    assert first.value.quota_spent and first.value.retry_in == 334.0
+    time.now += 100
+    with pytest.raises(AllModelsFailed) as second:  # both skipped now, still counted down
+        r.generate(MESSAGES)
+    assert second.value.retry_in == 234.0
+    assert a.calls == b.calls == 1
+
+
 def test_a_spent_quota_is_tried_again_after_its_wait():
     a = FakeModel("a", [RateLimited("429 tokens per day", 439.0, True), "ok"])
     r, time = router([a, FakeModel("b", [])], max_wait=60.0)

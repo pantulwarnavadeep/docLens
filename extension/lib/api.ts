@@ -65,6 +65,8 @@ async function call<T>(settings: Settings, path: string, body?: unknown): Promis
   }
   if (response.status === 401) throw new ApiError('The API token is wrong. Copy it from `doclens serve --show-token`.');
   const data = (await response.json().catch(() => ({}))) as { error?: string };
+  // 503: no AI model could answer. The message is written for the user.
+  if (response.status === 503 && data.error) throw new ApiError(data.error);
   if (!response.ok) throw new ApiError(`API error ${response.status}: ${data.error ?? 'unknown'}`);
   return data as T;
 }

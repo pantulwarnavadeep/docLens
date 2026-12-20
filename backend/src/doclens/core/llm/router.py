@@ -68,6 +68,7 @@ class AllModelsFailed(ProviderError):
         inference: float = 0.0,
         quota_spent: bool = False,
         transient: bool = False,
+        retry_in: float | None = None,
     ):
         summary = "; ".join(f"{a.model}: {a.outcome}" for a in attempts) or "no models"
         super().__init__(f"every model in the chain failed ({summary})")
@@ -78,6 +79,8 @@ class AllModelsFailed(ProviderError):
         """A model was out of its daily quota, so trying again later may work."""
         self.transient = transient or quota_spent
         """Quota, rate limit, network, server or key trouble: not about this request."""
+        self.retry_in = retry_in
+        """Seconds until the first rate-limited model said to try again, if one did."""
 
 
 @dataclass
@@ -122,6 +125,7 @@ class Router:
         estimate = sum(len(m.content) for m in messages) / CHARS_PER_TOKEN + max_tokens
         waited = inference = 0.0
         quota_spent = transient = False
+        retry_ins: list[float] = []
 
         def wait(seconds: float) -> None:
             nonlocal waited
@@ -133,6 +137,9 @@ class Router:
             if skip:
                 attempts.append(Attempt(model.name, f"skipped: {skip}"))
                 quota_spent = quota_spent or skip.startswith("daily")
+                until = self._windows[model.name].exhausted_until
+                if until is not None and until > self._clock():
+                    retry_ins.append(until - self._clock())
                 continue
             for retry in range(self.max_retries + 1):
                 waited += self._pace(model.name, estimate)
@@ -154,10 +161,14 @@ class Router:
                         until = self._clock() + (error.retry_after or QUOTA_RECHECK)
                         self._windows[model.name].exhausted_until = until
                         quota_spent = True
+                        if error.retry_after is not None:
+                            retry_ins.append(error.retry_after)
                         break  # makes the failure transient too
                     wait_for = error.retry_after or self.backoff * 2**retry
                     if wait_for > self.max_wait or retry == self.max_retries:
                         transient = True
+                        if error.retry_after is not None:
+                            retry_ins.append(error.retry_after)
                         break
                     log.info("%s rate limited; waiting %.1f s", model.name, wait_for)
                     wait(wait_for)
@@ -174,7 +185,9 @@ class Router:
                 self._count(model.name, result.usage.prompt_tokens, result.usage.completion_tokens)
                 attempts.append(Attempt(model.name, "ok"))
                 return RoutedResult(result, model.name, attempts, waited, inference)
-        raise AllModelsFailed(attempts, waited, inference, quota_spent, transient)
+        raise AllModelsFailed(
+            attempts, waited, inference, quota_spent, transient, min(retry_ins, default=None)
+        )
 
     def _skip_reason(self, model: ChatModel, estimate: float) -> str | None:
         if model.capabilities.paid and not self.allow_paid:

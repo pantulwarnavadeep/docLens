@@ -8,7 +8,8 @@ from test_answer import SOURCES
 
 from doclens.core.answer.engine import Answer
 from doclens.core.guide.plan import Guide, GuideStep
-from doclens.core.serve.api import build_api
+from doclens.core.llm.router import AllModelsFailed, Attempt
+from doclens.core.serve.api import build_api, no_model_message
 from doclens.core.serve.http import load_or_create_token, make_server, origin_allowed
 
 TOKEN = "t" * 43
@@ -18,6 +19,9 @@ EXT = "chrome-extension://abcdefghijklmnop"
 def fake_answer(app, question):
     if question == "boom":
         raise RuntimeError("secret internals gsk_should_not_leak")
+    if question == "no quota":
+        attempt = Attempt("m", "rate limited: HTTP 429 in organization org_private")
+        raise AllModelsFailed([attempt], quota_spent=True, retry_in=334.8)
     return Answer(question, "answered", "Press **S** [1].", SOURCES, [1], model="fake", tries=1)
 
 
@@ -123,6 +127,24 @@ def test_internal_errors_do_not_leak(server):
     )
     assert reply.status_code == 500 and reply.json() == {"error": "internal error"}
     assert "gsk_" not in reply.text
+
+
+def test_spent_quota_says_when_to_try_again(server):
+    reply = httpx.post(
+        f"{server}/v1/answer", headers=auth(), json={"app": "fablecut", "question": "no quota"}
+    )
+    assert reply.status_code == 503
+    assert reply.json() == {
+        "error": "The free AI quota is used up for now. Try again in about 6 minutes."
+    }
+
+
+def test_no_model_messages():
+    assert "Try again later" in no_model_message(AllModelsFailed([], quota_spent=True))
+    one = no_model_message(AllModelsFailed([], quota_spent=True, retry_in=5))
+    assert one.endswith("in about 1 minute.")
+    assert "busy" in no_model_message(AllModelsFailed([], transient=True))
+    assert "doclens serve" in no_model_message(AllModelsFailed([]))
 
 
 def test_origin_rules():
