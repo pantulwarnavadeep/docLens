@@ -144,10 +144,16 @@ Serve = Callable[[Path], AbstractContextManager[str]]
 
 
 @contextmanager
-def fresh_app(browser: Browser, serve: Serve, ready: str, task: Task) -> Iterator[str]:
-    """The app on a new data folder, browser storage cleared, the task's window size."""
+def fresh_app(
+    browser: Browser, serve: Serve, ready: str, task: Any, seed: Path | None = None
+) -> Iterator[str]:
+    """The app on a new data folder, browser storage cleared, the task's window size.
+
+    `seed`: a data folder to start from a copy of."""
     data = Path(tempfile.mkdtemp(prefix=f"doclens-{task.id}-"))
     try:
+        if seed:
+            shutil.copytree(seed, data, dirs_exist_ok=True)
         with serve(data) as url:
             page = browser.page
             width, height = task.viewport or VIEWPORT

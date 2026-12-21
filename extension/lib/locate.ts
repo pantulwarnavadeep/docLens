@@ -10,12 +10,14 @@ import type { Step } from './messages';
 export type Located =
   | {
       status: 'found';
-      method: 'selector' | 'name';
+      method: 'selector' | 'name' | 'key' | 'tag' | 'healed';
       element: Element;
       ambiguous: boolean;
       labelMatch: boolean;
       /** It was off screen or covered, and was scrolled into view. */
       scrolled: boolean;
+      /** Greyed out. */
+      disabled?: boolean;
     }
   | { status: 'keys'; keys: string }
   | { status: 'not_found'; reason: string }

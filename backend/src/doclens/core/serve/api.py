@@ -1,6 +1,8 @@
 """The extension's endpoints: health, answer and guide.
 
-Requests carry only the app name and the question text. Replies carry the answer,
+Requests carry the app name, the question text and, for guide, which of the app's controls
+are on the page now. That list stays on this computer unless the user shares it (see
+`core/guide/plan.py`). Replies carry the answer,
 its sources as titles and links (not the doc text), and for guide the steps with
 the control each one points at.
 """
@@ -14,6 +16,7 @@ from http import HTTPStatus
 from pydantic import BaseModel, ConfigDict, Field
 
 from doclens.core.answer.engine import Answer
+from doclens.core.guide.match import Page
 from doclens.core.guide.plan import Guide
 from doclens.core.llm.router import AllModelsFailed
 from doclens.core.serve.http import Api, ApiError, Json, Serialised
@@ -27,6 +30,10 @@ class Ask(BaseModel):
     model_config = ConfigDict(extra="forbid")
     app: str = Field(min_length=1, max_length=64)
     question: str = Field(min_length=1, max_length=1000)
+
+
+class AskGuide(Ask):
+    page: Page | None = None
 
 
 def answer_json(answer: Answer) -> Json:
@@ -79,16 +86,16 @@ def no_model_message(error: AllModelsFailed) -> str:
 def build_api(
     apps: Collection[str],
     answer: Callable[[str, str], Answer],
-    guide: Callable[[str, str], Guide],
+    guide: Callable[[str, str, Page | None], Guide],
     info: Json,
 ) -> Api:
-    """`answer` and `guide` take (app, question). They run one at a time."""
+    """`answer` takes (app, question), and `guide` also the page. They run one at a time."""
     api = Api()
 
-    def ask[A: Answer](engine: Callable[[str, str], A], body: Ask) -> A:
+    def ask[A: Answer](engine: Callable[..., A], body: Ask, *more: Page | None) -> A:
         app, question = known(body).app, body.question.strip()
         try:
-            return engine(app, question)
+            return engine(app, question, *more)
         except AllModelsFailed as error:
             log.warning("no model answered: %s", error)
             raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, no_model_message(error)) from None
@@ -108,7 +115,7 @@ def build_api(
     )
     api.post(
         "/v1/guide",
-        Ask,
-        one_at_a_time(lambda body: guide_json(ask(guide, body))),
+        AskGuide,
+        one_at_a_time(lambda body: guide_json(ask(guide, body, body.page))),
     )
     return api

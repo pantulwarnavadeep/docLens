@@ -15,6 +15,49 @@ export interface Reach {
   missing: string | null;
 }
 
+/** One control that can be used now. */
+export interface PageControl {
+  key: string;
+  role: string;
+  name: string;
+  title: string;
+  near: string;
+  panels: string[];
+  kind: 'control' | 'canvas' | 'heading' | 'dialog' | 'frame';
+  disabled: boolean;
+}
+
+/** One of the user's tags. `key` null: the element is not in the page, or is no control. */
+export interface PageTag {
+  id: string;
+  label: string;
+  task: string;
+  key: string | null;
+  open: boolean;
+}
+
+/** The page as the local server gets it (core/guide/match.py). */
+export interface PageState {
+  version: string;
+  controls: PageControl[];
+  tags: PageTag[];
+  /** The user allows cloud models to see this. */
+  share: boolean;
+}
+
+/** Where the server found a step's control: on the page, or the way to it. */
+export interface PageMatch {
+  by: 'tag' | 'page' | 'graph';
+  on_screen: boolean;
+  keys: string[];
+  tag: string | null;
+  saved: Saved | null;
+  route: { key: string; action: string; label: string; saved: Saved }[];
+  /** Something of the user's own that this page lacks, such as "Video clip", which the way
+   * to the control starts from. Then `route` starts at the app's first screen. */
+  needs?: string | null;
+}
+
 export interface Step {
   instruction: string;
   citations: number[];
@@ -28,6 +71,9 @@ export interface Step {
   destructive: boolean;
   /** What to do first when the control is not on screen, in order. */
   reach?: Reach[];
+  match?: PageMatch | null;
+  /** page: the docs tie no control to this step; the one the answer names was found by code. */
+  origin?: 'docs' | 'page';
 }
 
 export interface Source {
@@ -72,13 +118,16 @@ export interface Drawn {
 export type PointResult =
   | {
       status: 'pointed';
-      method: 'selector' | 'name';
+      /** `key`, `tag` and `healed`: by what the server matched (lib/target). */
+      method: 'selector' | 'name' | 'key' | 'tag' | 'healed';
       /** The element's own box. */
       rect: Rect;
       drawn: Drawn;
       ambiguous: boolean;
       labelMatch: boolean;
       scrolled: boolean;
+      /** It is greyed out: something has to be done before it works. */
+      disabled?: boolean;
     }
   /** The control is hidden, so the cursor shows what to click first. It moves on by itself. */
   | { status: 'opener'; label: string; action: string; selector: string; drawn: Drawn }
@@ -104,6 +153,8 @@ export type ToPage =
   | { kind: 'doclens:save'; ids?: string[] }
   /** Find saved elements again. With `log`, repairs are written to the healing log. */
   | { kind: 'doclens:find'; saved: Saved[]; log?: boolean }
+  /** What to tell the local server about the page (a PageState without `share`). */
+  | { kind: 'doclens:ui' }
   /** The screen as it is now (lib/uimap/screen). `known`: keys already kept. */
   | { kind: 'doclens:screen'; known?: string[] }
   /** Where the control with this key of a screen is now. */

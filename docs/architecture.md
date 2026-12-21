@@ -79,8 +79,8 @@ accuracy and hallucination rate, all in code.
 ## Guide mode
 
 `GuideEngine` (`core/guide`) extends the answer engine. Code first picks the 40
-registry controls whose labels and descriptions best match the question and the
-retrieved excerpts (`candidates.py`, word overlap). One model call returns the
+controls that best match the question and the retrieved excerpts (`candidates.py`, by
+shared words and by meaning). One model call returns the
 answer plus steps; each step names one of those controls or "none", and the JSON
 schema allows only those ids. Code checks again: a step must name its control by
 label or shortcut, or it loses the cursor and is shown as text. `targets.py` then
@@ -114,7 +114,7 @@ beside it and several ways to find it again. It looks into open and closed shado
 and same-origin frames. Hidden, covered and scrolled-away controls are listed and marked
 as such. Password, payment and one-time-code fields are only counted, field values are
 never read, and the user's own names are cut out. `compact.ts` turns the map into short
-lines for a prompt. Nothing uses the map for answers yet; that is P5.
+lines for a prompt. `page.ts` turns it into what the local server is told (P5).
 
 `core/evals/uimap.py` and `uimap_live.py` compare it with Chrome's accessibility tree.
 
@@ -151,6 +151,30 @@ could change or send something are refused in the browser, the project is compar
 every click, and a dialog, download or new window ends the run. `replay()` then walks to
 each screen again in a new session. `lib/recorder.ts` makes the same kind of graph from the
 user's own clicks, and `doclens explore --add` merges it.
+
+### Matching steps with the page (P5)
+
+`core/guide/catalog.py` joins the registry with the UI graph into one list of controls,
+with the keys each has on a live page. The model picks from that list, and never gives a
+place. `core/guide/match.py` then works on this computer with the page the extension sent
+along (which controls can be used now, and the user's tags). A step gets, in this order: the
+user's tag, the control on the page, or the way to it by the graph. When the only way starts
+at something of the user's own that the page lacks, such as a clip in an empty project, the
+step says to add one first. With none of these it keeps the registry's selector and
+hand-written way.
+
+An app adapter may add a note to a control's description: FableCut's says which clip value
+an Inspector field sets (`data-k`), so a doc that names `props.speed` leads to the Speed
+slider. When a step points at nothing, code gives it the one control its text names, if
+exactly one fits; such steps are marked as found on the page, not in the docs.
+
+In the extension, `lib/target.ts` turns that into an element: by key, else by its saved
+evidence (a repair is logged), else the last thing on the way that can be used now.
+`lib/route.ts` falls back to the registry. The page goes into a prompt only when the user
+shares it, or when every model runs on this computer.
+
+`core/evals/match.py` and `match_live.py` follow the cursor for 40 documented tasks and
+grade where it ends up.
 
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
 

@@ -12,6 +12,8 @@ export class LiveMap {
   private revision = 0;
   private changed = true;
   private last: Snapshot | null = null;
+  private withAreas = false;
+  private taken = 0;
   private watched = new WeakSet<Node>();
   private observer = new MutationObserver((records) => this.note(records));
 
@@ -32,7 +34,20 @@ export class LiveMap {
     if (this.changed) this.revision++;
     this.changed = false;
     this.last = snapshot(this.app, this.ui, document, this.revision, areas);
+    this.withAreas = areas;
+    this.taken = performance.now();
     return this.last;
+  }
+
+  /** The last map if the page has not changed since, or else a new one. While the page
+   * keeps changing (playback), making maps takes at most a tenth of the time. */
+  recent(): UiMap {
+    this.note(this.observer.takeRecords());
+    if (this.last && !this.withAreas) {
+      const { map } = this.last;
+      if (!this.changed || performance.now() - this.taken < 10 * map.ms) return map;
+    }
+    return this.take().map;
   }
 
   /** The map of the last snapshot. */

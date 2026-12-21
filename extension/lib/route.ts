@@ -1,9 +1,11 @@
 // Where the cursor goes for a step: the control itself or, while that is hidden,
-// the thing to click or right-click first (the registry's route to it). Nothing is
+// the thing to click or right-click first. What the server matched on this page comes
+// first; then the registry's selector and its route. Nothing is
 // clicked for the user; when they do it, the cursor moves on.
 
 import { isRendered, isVisible, locate, type Located } from './locate';
 import type { Step } from './messages';
+import type { Targeter } from './target';
 
 export type Destination =
   | Exclude<Located, { status: 'not_found' }>
@@ -45,8 +47,34 @@ function cssPath(summary: Element): string {
   return id ? `#${CSS.escape(id)} > summary` : 'summary';
 }
 
-export function destination(step: Step, doc: Document = document, scroll = true): Destination {
+function matched(step: Step, targeter: Targeter, scroll: boolean): Destination | null {
+  const place = step.match && targeter.find(step.match, scroll);
+  if (!place) return null;
+  const { element } = place;
+  if (place.at === 'opener') {
+    return { status: 'opener', element, label: place.label, action: place.action, selector: place.css };
+  }
+  const { by: method, scrolled, disabled } = place;
+  return { status: 'found', method, element, ambiguous: false, labelMatch: true, scrolled, disabled };
+}
+
+export function destination(
+  step: Step,
+  targeter: Targeter | null = null,
+  scroll = true,
+  doc: Document = document,
+): Destination {
+  const there = targeter && matched(step, targeter, scroll);
+  if (there) return there;
   const found = locate(step, doc, scroll);
   if (found.status === 'found' || found.status === 'text_only') return found;
-  return onTheWay(step, doc, scroll) ?? found;
+  return onTheWay(step, doc, scroll) ?? needed(step) ?? found;
+}
+
+/** The way to the control starts at something the user has not made yet. */
+function needed(step: Step): Destination | null {
+  const thing = step.match?.needs?.trim().toLowerCase();
+  if (!thing) return null;
+  const a = /^[aeiou]/.test(thing) ? 'an' : 'a';
+  return { status: 'not_found', reason: `First add ${a} ${thing}: there is none here yet`, needed: true };
 }

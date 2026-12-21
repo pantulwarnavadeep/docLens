@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from doclens.apps.fablecut import explore as _explore
+from doclens.apps.fablecut import fields as _fields
 from doclens.apps.fablecut import reach as _reach
 from doclens.apps.fablecut import registry as _registry
 from doclens.apps.fablecut import states as _states
@@ -22,6 +23,7 @@ from doclens.core.guide.targets import AppHints
 from doclens.core.registry import Registry
 from doclens.core.schemas import UIEntry
 from doclens.core.storage.pages import Page
+from doclens.core.uigraph.model import Control
 from doclens.core.uigraph.policy import Policy
 
 
@@ -67,6 +69,8 @@ class RegistrySource:
     tag_state: str = ""
     """The screen of `screens` that has them all."""
     exploring: Exploring | None = None
+    describe: Callable[[Control], str | None] | None = None
+    """More about a control than its name says, such as the project value it sets."""
 
 
 @dataclass(frozen=True)
@@ -110,5 +114,6 @@ FABLECUT = LocalApp(
             project=_explore.project_of,
             areas=_explore.AREAS,
         ),
+        describe=_fields.value_of,
     ),
 )

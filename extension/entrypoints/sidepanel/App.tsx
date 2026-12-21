@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, checkApiUrl, guide, health, loadSettings, saveSettings, type Settings } from '@/lib/api';
 import { APPS } from '@/lib/apps';
-import type { GuideReply, PingReply, PointResult, StartReply, Step, ToPage } from '@/lib/messages';
+import type { GuideReply, PageState, PingReply, PointResult, StartReply, Step, ToPage } from '@/lib/messages';
 
 async function activeTab(): Promise<number | null> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
@@ -33,6 +33,8 @@ function describe(result: PointResult | undefined, step: Step): string {
   if (!result) return '';
   switch (result.status) {
     case 'pointed':
+      if (result.disabled) return 'Pointing at it. It is greyed out: something else has to be done first.';
+      if (result.method === 'tag') return 'Pointing at the element you tagged.';
       return result.labelMatch ? 'Pointing at it.' : 'Pointing at it (its label differs from the docs).';
     case 'opener':
       return `Pointing at what to ${result.action} first: ${result.label}. Then the cursor moves here.`;
@@ -45,16 +47,25 @@ function describe(result: PointResult | undefined, step: Step): string {
   }
 }
 
+/** "Not on screen: first Export, then Audio." */
+function wayTo({ match }: Step): string {
+  if (!match || match.on_screen || match.route.length === 0) return '';
+  const way = match.route.map((h) => `${h.action} ${h.label}`).join(', then ');
+  if (match.needs) return `There is no ${match.needs.toLowerCase()} here yet. Add one, then: ${way}.`;
+  return `Not on screen when you asked. First: ${way}.`;
+}
+
 function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: (s: Settings) => void }) {
   const [apiUrl, setApiUrl] = useState(settings.apiUrl);
   const [token, setToken] = useState(settings.token);
+  const [share, setShare] = useState(settings.share);
   const [note, setNote] = useState('');
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const bad = checkApiUrl(apiUrl);
     if (bad) return setNote(bad);
-    const next = { apiUrl, token };
+    const next = { apiUrl, token, share };
     try {
       const info = await health(next);
       await saveSettings(next);
@@ -81,6 +92,14 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: (s: 
           onChange={(e) => setToken(e.target.value)}
         />
       </label>
+      <label className="check">
+        <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
+        Let cloud AI models see which controls are on the page, and my tags
+      </label>
+      <p className="hint">
+        Off: they get your question, the app's docs and its list of controls, but nothing about your page. On or
+        off, names of your files, clips and projects are left out, unless you write them yourself.
+      </p>
       <button type="submit">Save and test</button>
       {note && <p className="note">{note}</p>}
     </form>
@@ -120,7 +139,9 @@ export default function App() {
     }
     setBusy(true);
     try {
-      const result = await guide(settings, page.app, question.trim());
+      const ui = await toPage<{ page: Omit<PageState, 'share'> } | { error: string }>({ kind: 'doclens:ui' });
+      const state = ui && 'page' in ui ? ui.page : null;
+      const result = await guide(settings, page.app, question.trim(), state);
       setReply(result);
       if (result.steps.length > 0) await start(result.steps);
     } catch (e) {
@@ -221,6 +242,10 @@ export default function App() {
                   <button className="step" onClick={() => show(i)}>
                     {rich(step.instruction)}
                   </button>
+                  {step.origin === 'page' && (
+                    <span className="hint">Found on the page, not in the docs: check it is the right one.</span>
+                  )}
+                  {wayTo(step) && <span className="status">{wayTo(step)}</span>}
                   {step.destructive && (
                     <span className="danger">Changes or removes work. Guide mode only points; it never clicks.</span>
                   )}

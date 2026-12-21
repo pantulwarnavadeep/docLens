@@ -154,6 +154,8 @@ class Plan:
     """Inside model calls only."""
     reason: str = ""
     steps: list[dict[str, Any]] = field(default_factory=list)
+    candidates: list[str] = field(default_factory=list)
+    """Ids the model could choose from, best first."""
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "Plan":

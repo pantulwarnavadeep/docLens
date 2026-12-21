@@ -14,6 +14,8 @@ from doclens.core.serve.http import load_or_create_token, make_server, origin_al
 
 TOKEN = "t" * 43
 EXT = "chrome-extension://abcdefghijklmnop"
+SEEN = []
+"""The pages the guide was asked with."""
 
 
 def fake_answer(app, question):
@@ -25,7 +27,8 @@ def fake_answer(app, question):
     return Answer(question, "answered", "Press **S** [1].", SOURCES, [1], model="fake", tries=1)
 
 
-def fake_guide(app, question):
+def fake_guide(app, question, page):
+    SEEN.append(page)
     step = GuideStep("Press **S** [1].", [1], ui_id="btnSplit", selector="#btnSplit")
     return Guide(question, "answered", "Press **S** [1].", SOURCES, [1], steps=[step])
 
@@ -95,6 +98,18 @@ def test_guide_and_answer_replies(server):
     assert answer["grounded"] is True and "steps" not in answer
 
 
+def test_the_page_reaches_the_guide_and_nothing_else_does(server):
+    control = {"key": "a1", "role": "button", "name": "Split"}
+    body = {"app": "fablecut", "question": "q", "page": {"version": "1", "controls": [control]}}
+    assert httpx.post(f"{server}/v1/guide", headers=auth(), json=body).status_code == 200
+    assert SEEN[-1].open == {"a1"} and SEEN[-1].share is False
+    control["value"] = "what the user typed"
+    reply = httpx.post(f"{server}/v1/guide", headers=auth(), json=body)
+    assert reply.status_code == 400 and "typed" not in reply.text
+    del control["value"]
+    assert httpx.post(f"{server}/v1/answer", headers=auth(), json=body).status_code == 400
+
+
 @pytest.mark.parametrize(
     ("body", "status"),
     [
@@ -112,7 +127,7 @@ def test_bad_bodies(server, body, status):
 def test_not_json_and_too_large(server):
     bad = httpx.post(f"{server}/v1/guide", headers=auth(), content=b"not json")
     assert bad.status_code == 400
-    big = httpx.post(f"{server}/v1/guide", headers=auth(), content=b"x" * (65 * 1024))
+    big = httpx.post(f"{server}/v1/guide", headers=auth(), content=b"x" * (257 * 1024))
     assert big.status_code == 413
 
 

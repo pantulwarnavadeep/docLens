@@ -6,6 +6,7 @@ import { isRendered } from './locate';
 import type { PointResult, StartReply, Step } from './messages';
 import { Pointer, plain } from './pointer';
 import { destination, type Destination } from './route';
+import type { Targeter } from './target';
 
 const CHECK_MS = 250;
 
@@ -24,16 +25,18 @@ export class StepGuide {
   private pointer: Pointer | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private at: Element | null = null;
+  /** Finds what the server matched. Null: only the registry is used. */
+  targeter: Targeter | null = null;
 
   /** Show a step. `lead` is what to do before it, when the cursor skipped ahead. */
   show(step: Step, lead: string[] = []): PointResult {
-    return this.present(step, lead, destination(step));
+    return this.present(step, lead, destination(step, this.targeter));
   }
 
   /** Start at the first step with something to point at, or else at the first step. */
   start(steps: Step[]): StartReply {
     for (const [index, step] of steps.entries()) {
-      const to = destination(step);
+      const to = destination(step, this.targeter);
       if (to.status === 'found' || to.status === 'opener') {
         const lead = steps.slice(0, index).map((s) => plain(s.instruction));
         return { index, result: this.present(step, lead, to) };
@@ -54,15 +57,17 @@ export class StepGuide {
   private present(step: Step, lead: string[], to: Destination): PointResult {
     clearInterval(this.timer);
     const result = this.draw(step, lead, to);
-    if (step.ui_id) this.timer = setInterval(() => this.check(step, lead), CHECK_MS);
+    if (step.ui_id || step.match) this.timer = setInterval(() => this.check(step, lead), CHECK_MS);
     return result;
   }
 
   private check(step: Step, lead: string[]): void {
     const gone = this.at !== null && !isRendered(this.at);
-    let to = destination(step, document, false);
+    let to = destination(step, this.targeter, false);
     // The way is clear but the control is out of view: scroll to it once.
-    if (this.at !== null && gone && to.status !== 'found' && to.status !== 'opener') to = destination(step);
+    if (this.at !== null && gone && to.status !== 'found' && to.status !== 'opener') {
+      to = destination(step, this.targeter);
+    }
     if (to.status === 'found' || to.status === 'opener') {
       if (to.element !== this.at && (gone || this.at === null || this.onOpener)) this.draw(step, lead, to);
     } else if (gone) {
@@ -81,7 +86,8 @@ export class StepGuide {
     this.onOpener = to.status === 'opener';
     switch (to.status) {
       case 'found': {
-        const drawn = pointer.pointAt(to.element, text, step.destructive, extraKeys(step, own));
+        const note = to.disabled ? '\n(It is greyed out now: something else has to be done first.)' : '';
+        const drawn = pointer.pointAt(to.element, text + note, step.destructive, extraKeys(step, own));
         const box = to.element.getBoundingClientRect();
         return {
           status: 'pointed',
@@ -91,6 +97,7 @@ export class StepGuide {
           ambiguous: to.ambiguous,
           labelMatch: to.labelMatch,
           scrolled: to.scrolled,
+          ...(to.disabled ? { disabled: true } : {}),
         };
       }
       case 'opener': {

@@ -54,6 +54,12 @@ def test_route_from_a_screen_the_graph_does_not_know():
     assert g.route("unknown", {"file"}) is None
 
 
+def test_a_click_only_brings_what_it_opens():
+    g = graph()
+    # "play" was there before and after File was pressed. Here it is missing: no click helps.
+    assert g.route("play", {"file", "tab"}) is None
+
+
 def test_steps_are_kept_once_and_only_when_they_lead_somewhere():
     g = graph()
     g.add_step(g.steps[0])
@@ -164,3 +170,12 @@ def test_confirmations_are_recognised():
     assert asks_first(["Delete 3 files? This can't be undone."], [])
     assert asks_first([""], ["alertdialog"])
     assert not asks_first(["Export settings", "Keyboard shortcuts"], ["dialog", "button"])
+
+
+def test_known_controls_are_kept_when_graphs_are_joined_and_must_exist():
+    a, b = graph(), graph()
+    a.known, b.known = {"btnFile": ("file",)}, {"btnTab": ("tab",)}
+    a.add(b)
+    assert a.known == {"btnFile": ("file",), "btnTab": ("tab",)}
+    with pytest.raises(ValueError, match="not in the graph"):
+        UiGraph.model_validate({**graph().model_dump(), "known": {"x": ("nowhere",)}})

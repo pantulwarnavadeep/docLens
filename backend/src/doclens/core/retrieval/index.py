@@ -66,7 +66,7 @@ class ChunkIndex:
     def __init__(self, client: QdrantClient, embedder: Embedder, index_version: str) -> None:
         """`index_version` names the embedder and chunker. Changing it re-indexes every page."""
         self._client = client
-        self._embedder = embedder
+        self._embedder = self.embedder = embedder
         self._index_version = index_version
 
     def sync(self, app: str, pages: Iterable[Page], chunk_page: ChunkPage) -> IndexReport:

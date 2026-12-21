@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from doclens.core.interfaces import Reranker
+from doclens.core.interfaces import Embedder, Reranker
 from doclens.core.retrieval.index import ChunkIndex, SearchFilter
 from doclens.core.schemas import Chunk
 
@@ -41,6 +41,11 @@ class Retriever:
         self._index = index
         self._reranker = reranker
         self._weights = audience_weights
+
+    @property
+    def embedder(self) -> Embedder:
+        """The model the index was made with, for comparing other short texts."""
+        return self._index.embedder
 
     def retrieve(
         self,

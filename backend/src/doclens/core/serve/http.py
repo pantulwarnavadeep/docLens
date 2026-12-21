@@ -9,7 +9,7 @@ Python's threaded stdlib server, bound to 127.0.0.1 only. Every request must:
 - come from an allowed origin when it has an Origin header: by default any
   `chrome-extension://` origin, never a web page.
 
-Bodies are JSON, at most 64 KB, validated by the route. Errors return a short JSON
+Bodies are JSON, at most 256 KB, validated by the route. Errors return a short JSON
 message; internals and exception text stay in the server's own log.
 """
 
@@ -30,7 +30,7 @@ from pydantic import BaseModel, ValidationError
 
 log = logging.getLogger(__name__)
 
-MAX_BODY = 64 * 1024
+MAX_BODY = 256 * 1024
 MAX_DRAIN = 1024 * 1024
 """Bodies over MAX_BODY up to this size are read and dropped; bigger ones close the connection."""
 EXTENSION_SCHEME = "chrome-extension://"

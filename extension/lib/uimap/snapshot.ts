@@ -105,14 +105,38 @@ function shownPart(e: Element, box: Box, view: { w: number; h: number }): Box {
 
 const SPOTS = [0.5, 0.2, 0.8];
 
-function isOnTop(e: Element, part: Box, doc: Document): boolean {
+/** Does `over` stay in place (a pinned column or header) while `e` scrolls under it? */
+function isPinnedOver(over: Element, e: Element): boolean {
+  for (let p: Element | null = over; p && !containsDeep(p, e); p = parentOf(p)) {
+    if (styleOf(p).position !== 'sticky') continue;
+    for (let panel = parentOf(p); panel; panel = parentOf(panel)) {
+      const { overflowX, overflowY } = styleOf(panel);
+      const scrolls = (how: string, all: number, part: number) => /auto|scroll/.test(how) && all > part;
+      if (
+        scrolls(overflowX, panel.scrollWidth, panel.clientWidth) ||
+        scrolls(overflowY, panel.scrollHeight, panel.clientHeight)
+      ) {
+        return containsDeep(panel, e);
+      }
+    }
+  }
+  return false;
+}
+
+/** What lies over the part of an element that is in view. Under something `pinned` it
+ * comes into view by scrolling, like anything else that is scrolled away. */
+function coverOf(e: Element, part: Box, doc: Document): 'none' | 'pinned' | 'other' {
   const ignoresMouse = styleOf(e).pointerEvents === 'none';
-  return SPOTS.some((fx) =>
-    SPOTS.some((fy) => {
+  const over = new Set<Element>();
+  for (const fx of SPOTS) {
+    for (const fy of SPOTS) {
       const hit = hitDeep(part.x + part.w * fx, part.y + part.h * fy, doc);
-      return !!hit && (containsDeep(e, hit) || (ignoresMouse && containsDeep(hit, e)));
-    }),
-  );
+      if (!hit) continue;
+      if (containsDeep(e, hit) || (ignoresMouse && containsDeep(hit, e))) return 'none';
+      over.add(hit);
+    }
+  }
+  return over.size > 0 && [...over].every((o) => isPinnedOver(o, e)) ? 'pinned' : 'other';
 }
 
 function describe(
@@ -125,7 +149,8 @@ function describe(
   const visible = frameShown && isDrawn(drawn);
   const box = visible ? boxOf(drawn) : NO_BOX;
   const part = visible ? shownPart(drawn, box, ctx.view) : NO_BOX;
-  const inViewport = part.w >= 1 && part.h >= 1;
+  const cover = part.w >= 1 && part.h >= 1 ? coverOf(drawn, part, ctx.doc) : 'pinned';
+  const inViewport = cover !== 'pinned';
   const nearbyText = kind === 'control' || kind === 'canvas' ? ctx.namer.near(e) : '';
   const named = ctx.namer.name(e, kind, nearbyText);
   const about: About = {
@@ -136,7 +161,7 @@ function describe(
     state: stateOf(e, ctx.ui),
     visible,
     inViewport,
-    covered: inViewport && !isOnTop(drawn, part, ctx.doc),
+    covered: cover === 'other',
     box,
     parentPath: ctx.namer.parentPath(e, nearbyText),
     nearbyText,

@@ -11,6 +11,9 @@
 - Tags: `doclens tag-eval fablecut --repo <FableCut clone>`, in the real DevTools window.
 - Exploration: `doclens explore fablecut --repo <FableCut clone>` maps a scratch copy, then
   walks to every screen again in another one. The report holds the full action log.
+- `fablecut/match.toml`: 40 tasks for matching documented steps with the page, 21 of them
+  about controls that are not on screen. Run with `doclens match-eval fablecut --repo
+  <FableCut clone>`; `--oracle`, `--plans`, `--resume` and `--model` work as below.
 - `reports/`: Markdown reports, metrics and per-case grades only. Full answers,
   guide plans and screenshots are written to `data/evals/` and stay on this machine.
 
@@ -72,6 +75,26 @@ All graded in code against the live page.
 | Shown as | Per step: DOM selector, accessible name, keys, text only, not found, canvas |
 | Latency | Pointing per step (in the page); planning per task, split into retrieval, rate-limit waiting and model inference |
 | Model usage | Requests, prompt and completion tokens, models used, tasks needing a retry |
+
+## Match metrics
+
+Each step is shown first on the page as it was when asked. Then the runner clicks what the
+cursor says to open first, until the cursor is on the control. Where it ends up is looked up
+by the runner's own selectors.
+
+| Metric | Meaning |
+|---|---|
+| Match accuracy | Of the wanted controls, the share the cursor gets to, in order |
+| "Not on screen" cases | Of the tasks whose control was not on screen, the share where the guide said so and its way there led to the control |
+| Wrong control | Of the steps that show a cursor, the share where it ends on a control that is neither wanted nor allowed |
+| Among the first 10 or 40 offered | Whether the model could have picked the right control |
+| Led nowhere | Steps where the cursor kept naming things to open and never got to a control |
+| Whole tasks right | All of it: every control reached, none wrong, and rightly said to be on screen or not; for questions the docs do not cover, no steps |
+
+The model run is not complete yet: the free daily quotas of both Groq models ran out after 13
+of the 40 tasks. Without a model, the first run had 38 of 40 right. Its failures led to fixes
+(decisions 144 and 146, and the joining of docs and graph by name), so later runs are not an
+independent score of that part.
 
 ## UI map metrics
 

@@ -113,6 +113,22 @@ def test_hidden_scrolled_and_covered_controls_are_flagged_not_dropped(take):
     assert split["visible"] and split["inViewport"] and not split["covered"]
 
 
+def test_under_a_pinned_column_is_scrolled_away_not_covered(page, take):
+    page.evaluate("""() => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;width:200px;overflow:auto;position:fixed;right:0;bottom:0';
+      const wide = 'flex:none;width:150px';
+      row.innerHTML = `<button style="${wide}">First in row</button>
+        <button style="flex:none;width:60px">Under the pinned</button>
+        <button style="${wide};position:sticky;right:0">Pinned</button>`;
+      document.getElementById('timelinePanel').append(row);
+    }""")
+    under = named(take(), "Under the pinned")
+    assert under["visible"] and not under["inViewport"] and not under["covered"]
+    page.evaluate("document.querySelector('[style*=overflow]').scrollLeft = 999")
+    assert named(take(), "Under the pinned")["inViewport"]
+
+
 def test_a_file_field_is_shown_as_its_label(page, take):
     field = named(take(), "+ Import")
     box = page.locator("#importLabel").bounding_box()

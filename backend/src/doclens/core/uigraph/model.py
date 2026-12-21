@@ -7,7 +7,7 @@ video clip", so a graph made on one project fits another.
 
 import json
 from collections import deque
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -63,6 +63,8 @@ class UiGraph(BaseModel):
     controls: dict[Key, Control] = Field(default_factory=dict)
     screens: dict[Key, Screen] = Field(default_factory=dict)
     steps: list[Step] = Field(default_factory=list)
+    known: dict[str, tuple[Key, ...]] = Field(default_factory=dict)
+    """Registry id -> the controls here that are it (a selector may fit several)."""
 
     @model_validator(mode="after")
     def _is_whole(self) -> "UiGraph":
@@ -73,6 +75,8 @@ class UiGraph(BaseModel):
                 raise ValueError("a step uses a control that is not in the graph")
         if any(not screen.controls <= self.controls.keys() for screen in self.screens.values()):
             raise ValueError("a screen has a control that is not in the graph")
+        if any(not self.controls.keys() >= set(keys) for keys in self.known.values()):
+            raise ValueError("a known control is not in the graph")
         return self
 
     def add_step(self, step: Step) -> None:
@@ -97,12 +101,16 @@ class UiGraph(BaseModel):
         """The controls that a step brings on screen."""
         return self.screens[step.end].controls - self.screens[step.start].controls
 
-    def route(self, control: str, there: Iterable[str]) -> list[Step] | None:
+    def route(
+        self, control: str, there: Iterable[str], liked: Callable[[Step], int] | None = None
+    ) -> list[Step] | None:
         """The fewest clicks that bring `control` on screen when `there` can be used now.
 
         It need not start on a screen the graph knows: a step can be taken wherever its
-        control is. None: no way is known.
+        control is. Of ways that are as short, the one whose first steps are `liked` most is
+        taken. None: no way is known.
         """
+        steps = sorted(self.steps, key=lambda s: -liked(s)) if liked else self.steps
         first = frozenset(there)
         queue: deque[tuple[frozenset[str], list[Step]]] = deque([(first, [])])
         seen = {first}
@@ -112,11 +120,13 @@ class UiGraph(BaseModel):
                 return way
             if len(way) == MAX_HOPS:
                 continue
-            for step in self.steps:
+            for step in steps:
                 if step.control not in now:
                     continue
                 before, after = self.screens[step.start].controls, self.screens[step.end].controls
-                then = (now - (before - after)) | after
+                # Not all of `after`: what was there before the click (a clip, say) need not
+                # be in this project, and the click does not bring it.
+                then = (now - (before - after)) | (after - before)
                 if then not in seen:
                     seen.add(then)
                     queue.append((then, [*way, step]))
@@ -130,6 +140,7 @@ class UiGraph(BaseModel):
             )
         self.controls = {**other.controls, **self.controls}
         self.screens = {**other.screens, **self.screens}
+        self.known = {**other.known, **self.known}
         for step in other.steps:
             self.add_step(step)
 

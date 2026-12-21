@@ -8,19 +8,23 @@ import {
   isToPage,
   type PickEvent,
   type PingReply,
+  type PageState,
   type PointResult,
   type RecordEvent,
   type RecordStatus,
   type StartReply,
+  type Step,
   type ToRecorder,
   type ToTagger,
 } from '@/lib/messages';
 import { clearRecording, loadRecording, Recorder } from '@/lib/recorder';
 import { Tagger } from '@/lib/tagger';
+import { Targeter } from '@/lib/target';
 import { compact } from '@/lib/uimap/compact';
 import { logHeals } from '@/lib/uimap/heal-log';
 import { LiveMap } from '@/lib/uimap/live';
-import { Finder } from '@/lib/uimap/resolve';
+import { pageOf } from '@/lib/uimap/page';
+import { Finder, type Found, type Saved } from '@/lib/uimap/resolve';
 import { openAt, screenOf } from '@/lib/uimap/screen';
 import { versionOf } from '@/lib/version';
 
@@ -53,6 +57,20 @@ async function record(app: AppPage, live: LiveMap, tagger: Tagger, message: ToRe
       await clearRecording();
       return { on: false, steps: 0, screens: 0 } satisfies RecordStatus;
   }
+}
+
+async function pageState(app: AppPage, live: LiveMap, tagger: Tagger): Promise<Omit<PageState, 'share'>> {
+  const tags = await tagger.onPage();
+  return pageOf(live.take().map, await versionOf(app), tags);
+}
+
+/** Finds the controls of these steps on the page. */
+async function targeterFor(app: AppPage, live: LiveMap, tagger: Tagger, steps: Step[]): Promise<Targeter | null> {
+  if (!steps.some((s) => s.match)) return null;
+  const tags = steps.some((s) => s.match?.tag) ? await tagger.saved() : new Map<string, Saved>();
+  const healed = (saved: Saved, { score, changes = [] }: Found) =>
+    void logHeals([{ at: new Date().toISOString(), app: app.app, element: saved.name, score, changes }]);
+  return new Targeter(live, healed, tags);
 }
 
 async function answer(tagger: Tagger, message: ToTagger): Promise<unknown> {
@@ -89,6 +107,7 @@ export default defineContentScript({
     const guide = new StepGuide();
     let live: LiveMap | null = null;
     let tagger: Tagger | null = null;
+    let shown = 0;
 
     const page = () => {
       const app = APPS.find((a) => a.app === detectApp());
@@ -111,6 +130,7 @@ export default defineContentScript({
         return;
       }
       if (message.kind === 'doclens:clear') {
+        shown++; // a step still being looked up is not wanted any more
         guide.clear();
         sendResponse({ ok: true });
         return;
@@ -145,18 +165,29 @@ export default defineContentScript({
         sendResponse(message.maxChars ? { map, compact: compact(map, message.maxChars) } : { map });
         return;
       }
-      if (message.kind === 'doclens:start' || message.kind === 'doclens:point') {
-        const unknown: PointResult = { status: 'not_found', reason: NO_APP };
-        const known = detectApp() !== null;
-        tagger?.hide(); // one cursor at a time
-        if (message.kind === 'doclens:start') {
-          sendResponse(known ? guide.start(message.steps) : ({ index: 0, result: unknown } satisfies StartReply));
-        } else {
-          sendResponse(known ? guide.show(message.step) : unknown);
-        }
-        return;
-      }
       const at = page();
+      if (message.kind === 'doclens:start' || message.kind === 'doclens:point') {
+        const steps = message.kind === 'doclens:start' ? message.steps : [message.step];
+        if (!at) {
+          const result: PointResult = { status: 'not_found', reason: NO_APP };
+          sendResponse(message.kind === 'doclens:start' ? ({ index: 0, result } satisfies StartReply) : result);
+          return;
+        }
+        at.tagger.hide(); // one cursor at a time
+        const asked = ++shown;
+        targeterFor(at.app, at.live, at.tagger, steps)
+          .then((targeter) => {
+            if (asked !== shown) return { status: 'text_only', reason: 'something else was asked' };
+            guide.targeter = targeter;
+            return message.kind === 'doclens:start' ? guide.start(steps) : guide.show(message.step);
+          })
+          .then(sendResponse, (error: unknown) => {
+            const reason = error instanceof Error ? error.message : String(error);
+            const result: PointResult = { status: 'not_found', reason };
+            sendResponse(message.kind === 'doclens:start' ? ({ index: 0, result } satisfies StartReply) : result);
+          });
+        return true;
+      }
       if (!at) {
         sendResponse({ error: NO_APP });
         return;
@@ -171,7 +202,9 @@ export default defineContentScript({
         return;
       }
       const reply =
-        message.kind === 'doclens:record' ||
+        message.kind === 'doclens:ui'
+          ? pageState(at.app, at.live, at.tagger).then((page) => ({ page }))
+          : message.kind === 'doclens:record' ||
         message.kind === 'doclens:record-status' ||
         message.kind === 'doclens:record-export' ||
         message.kind === 'doclens:record-clear'

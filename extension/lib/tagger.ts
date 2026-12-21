@@ -2,7 +2,7 @@
 // tagged elements again in the page as it is now.
 
 import type { AppPage } from './apps';
-import type { Picked, PickEvent, TagExport, TagList, TagReply, TagState } from './messages';
+import type { PageTag, Picked, PickEvent, TagExport, TagList, TagReply, TagState } from './messages';
 import { Picker, type Aim } from './picker';
 import { Pointer } from './pointer';
 import { changeTags, loadTags, merge, tagFrom, tagsFromFile, type Tag } from './tags';
@@ -10,6 +10,7 @@ import { logHeals, type Heal } from './uimap/heal-log';
 import type { LiveMap } from './uimap/live';
 import { Places } from './uimap/places';
 import { Finder, type Saved } from './uimap/resolve';
+import { isOpen, keysOf } from './uimap/screen';
 import { distance, drawnFor } from './uimap/snapshot';
 import type { UiElement } from './uimap/types';
 import { versionOf } from './version';
@@ -84,6 +85,27 @@ export class Tagger {
     const next = this.looking.then(() => this.look());
     this.looking = next.catch(() => undefined);
     return next;
+  }
+
+  /** The tags as the local server gets them. */
+  async onPage(): Promise<PageTag[]> {
+    const { tags } = await this.list(); // also heals them
+    if (tags.length === 0) return [];
+    const saved = await this.saved();
+    const { map } = this.live.take(true);
+    const finder = new Finder(map);
+    // Keys as the UI graph has them, which knows no areas.
+    const keys = keysOf({ ...map, elements: map.elements.filter((e) => e.kind !== 'area') });
+    return tags.map(({ id, label, task }) => {
+      const e = finder.find(saved.get(id)!).element;
+      return { id, label, task, key: (e && keys.get(e)) ?? null, open: e !== undefined && isOpen(e) };
+    });
+  }
+
+  /** What is kept of each tagged element, by the tag's id. */
+  async saved(): Promise<Map<string, Saved>> {
+    const tags = (await loadTags(this.app.app))[await versionOf(this.app)] ?? [];
+    return new Map(tags.map((t) => [t.id, t.saved]));
   }
 
   private async look(): Promise<TagList> {

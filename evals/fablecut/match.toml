@@ -1,0 +1,321 @@
+# 40 doc tasks for matching documented steps to FableCut's controls (P5), v1.24.0.
+#
+# Written from the README before the matcher existed, and not changed to suit its results.
+# None of the questions is in guide.toml or guide-fresh.toml.
+#
+# start   "empty": a new project. "clips": a video, picture, sound and title on the timeline.
+# setup   what the user did before asking: click:<css>, rightclick:<css>, key:<key>
+# want    the controls the answer must lead to, in order; each is a group of acceptable ones:
+#         a registry id, or css:<selector> for a control the registry does not have
+# ok      controls a step may also point at without being wrong
+# where   here: on screen when asked. away: not on screen, so the way there must be right.
+#         canvas: part of a drawing, so only the whole canvas may be pointed at.
+#         none: the docs do not cover it, so there must be no steps.
+
+ok = [
+  "timeline:clip", "timeline:playhead", "side:inspector", "btnMarkIn", "btnMarkOut",
+  "key:in-out-and-markers:i-o", "btnStartExport",
+]
+
+# The UI graph keeps no classes, so this is what such a control is called there. Only for
+# --oracle and for the "offered" figures; added after the first run, the tasks are unchanged.
+[names]
+"css:.mix-add" = "+ Bus"
+
+# --- on screen -----------------------------------------------------------------------
+
+[[task]]
+id = "audio-hold"
+question = "How do I keep hearing the sound of the current frame while playback is paused?"
+where = "here"
+want = [["btnAudioHold"]]
+
+[[task]]
+id = "limit-playback"
+question = "How do I make playback stay between my IN and OUT marks?"
+where = "here"
+start = "clips"
+setup = ["key:Home", "key:i", "key:End", "key:o"]
+want = [["btnWorkAreaPlay"]]
+
+[[task]]
+id = "compact-tracks"
+question = "How do I make the timeline tracks smaller, without thumbnails?"
+where = "here"
+want = [["track-size:s"]]
+
+[[task]]
+id = "vertical-canvas"
+question = "How do I change my project's canvas to vertical 9:16?"
+where = "here"
+want = [["aspectSel"]]
+
+[[task]]
+id = "project-fps"
+question = "How do I set the frame rate of my project?"
+where = "here"
+want = [["fpsSel"]]
+
+[[task]]
+id = "extract-range"
+question = "How do I remove the part between IN and OUT and close the gap in one go?"
+where = "here"
+want = [["btnExtract", "key:in-out-and-markers:keys"]]
+ok = ["track:target"]
+
+[[task]]
+id = "rolling-edit"
+question = "How do I move the cut between two clips without anything else moving?"
+where = "here"
+start = "clips"
+want = [["edit-tool:roll", "key:editing:v-b-r-y-u"]]
+
+[[task]]
+id = "slide-clip"
+question = "How do I move a clip so that its neighbours trim to make room?"
+where = "here"
+start = "clips"
+want = [["edit-tool:slide", "key:editing:v-b-r-y-u"]]
+
+[[task]]
+id = "snap-targets"
+question = "How do I choose which things clips snap to?"
+where = "here"
+want = [["btnSnapMenu"]]
+ok = ["btnSnap"]
+
+[[task]]
+id = "bin-search"
+question = "How do I search my Project bin for files with a certain codec or resolution?"
+where = "here"
+want = [["binSearch"]]
+ok = ["tab:project", "binFilter"]
+
+[[task]]
+id = "list-view"
+question = "How do I show the files in the bin as a list with columns?"
+where = "here"
+want = [["binViewBtn"]]
+ok = ["tab:project"]
+
+[[task]]
+id = "untarget-track"
+question = "How do I keep one track out of splits and ripples without locking it?"
+where = "here"
+want = [["track:target"]]
+
+[[task]]
+id = "timecode"
+question = "How do I jump to an exact time by typing it?"
+where = "here"
+want = [["css:#tcCurrent", "key:playback:0-9-click-timecode"]]
+
+[[task]]
+id = "rotate-title"
+question = "How do I rotate this title by an exact angle?"
+where = "here"
+start = "clips"
+setup = ["click:.clip.c-text"]
+want = [['css:#inspector [data-k="rotation"]']]
+ok = ["insp:transform", "css:#preview"]
+
+# --- not on screen -------------------------------------------------------------------
+
+[[task]]
+id = "second-timeline"
+question = "How do I add a second timeline to this project?"
+where = "away"
+want = [["ctx:sequence:new-sequence"]]
+ok = ["btnSequences"]
+
+[[task]]
+id = "sound-effects"
+question = "Where can I find sound effects to add?"
+where = "away"
+want = [["tab:sfx"]]
+ok = ["group:audio"]
+
+[[task]]
+id = "star-shape"
+question = "How do I put a star shape in my video?"
+where = "away"
+want = [["tab:shapes", "css:#libList > div:nth-of-type(4)"]]
+ok = ["group:graphics"]
+
+[[task]]
+id = "lower-thirds"
+question = "Where are the ready-made lower thirds and logo animations?"
+where = "away"
+want = [["tab:templates"]]
+ok = ["group:graphics"]
+
+[[task]]
+id = "slow-clip"
+question = "How do I slow down a video clip?"
+where = "away"
+start = "clips"
+setup = ["key:Escape"]
+want = [['css:#inspector [data-k="speed"]']]
+ok = ["insp:audio-time"]
+
+[[task]]
+id = "half-transparent"
+question = "How do I make a picture half transparent?"
+where = "away"
+start = "clips"
+setup = ["key:Escape"]
+want = [['css:#inspector [data-k="opacity"]']]
+ok = ["insp:transform"]
+
+[[task]]
+id = "title-words"
+question = "How do I change the words of a title?"
+where = "away"
+start = "clips"
+setup = ["key:Escape"]
+want = [["insp:text:content"]]
+ok = ["insp:text", "css:#preview"]
+
+[[task]]
+id = "export-loudness"
+question = "How do I set the loudness of the exported file to -14 LUFS?"
+where = "away"
+start = "clips"
+want = [["dlvLoud"]]
+ok = ["btnExport", "dlvAudioSec:audio", "exportProfileSel"]
+
+[[task]]
+id = "copyright-note"
+question = "How do I put a copyright note into the exported file?"
+where = "away"
+start = "clips"
+want = [["dlvMetaCopyright"]]
+ok = ["btnExport", "dlvFileSec:file-name-and-metadata"]
+
+[[task]]
+id = "mov-file"
+question = "How do I export a MOV file instead of MP4?"
+where = "away"
+start = "clips"
+want = [["dlvContainer"]]
+ok = ["btnExport", "dlvVideoSec:video", "dlvCodec", "exportProfileSel"]
+
+[[task]]
+id = "batch-output"
+question = "How do I add my current export settings as another output of a batch export?"
+where = "away"
+start = "clips"
+want = [["dlvBatchAdd"]]
+ok = ["btnExport", "btnBatchExport", "exportProfileSel"]
+
+[[task]]
+id = "save-preset"
+question = "How do I keep my export settings as my own preset?"
+where = "away"
+start = "clips"
+want = [["dlvSaveBtn"]]
+ok = ["btnExport", "dlvSaveName", "dlvSaveOk", "exportProfileSel"]
+
+[[task]]
+id = "archived-projects"
+question = "Where do I find a project that I archived?"
+where = "away"
+want = [["pj-view:archived"]]
+ok = ["btnProjectsDash", "key:projects:ctrl-cmd-o"]
+
+[[task]]
+id = "tablet-layout"
+question = "How do I make the editor use the tablet layout?"
+where = "away"
+want = [["setLayout"]]
+ok = ["btnSettings"]
+
+[[task]]
+id = "find-pauses"
+question = "How do I mark every pause in a recording on the timeline?"
+where = "away"
+start = "clips"
+setup = ["key:Escape"]
+want = [["ctx:clip:find-silences", "insp:silence"]]
+
+[[task]]
+id = "split-off-sound"
+question = "How do I separate a video from its sound so I can move them apart?"
+where = "away"
+start = "clips"
+setup = ["key:Escape"]
+want = [["ctx:clip:unlink-audio-video", "key:editing:ctrl-cmd-l"]]
+
+[[task]]
+id = "tag-media"
+question = "How do I give a file in the bin a tag?"
+where = "away"
+start = "clips"
+want = [["ctx:media:tags"]]
+ok = ["tab:project", "css:.bin-item[data-media-id]"]
+
+[[task]]
+id = "bin-folder"
+question = "How do I make a folder in the Project bin?"
+where = "away"
+want = [["ctx:project-tab:new-folder"]]
+ok = ["tab:project"]
+
+[[task]]
+id = "best-moments"
+question = "How do I turn a long recording into a short edit of its best moments?"
+where = "away"
+start = "clips"
+want = [["ctx:sequence:highlights"]]
+ok = ["btnSequences"]
+
+[[task]]
+id = "submix-bus"
+question = "How do I send several tracks through one shared fader?"
+where = "away"
+start = "clips"
+want = [["css:.mix-add"]]
+ok = ["side:mixer", "css:.mix-out"]
+
+[[task]]
+id = "look-up-shortcut"
+question = "How do I search the list of keyboard shortcuts?"
+where = "away"
+want = [["helpFilter"]]
+ok = ["btnHelp", "btnSearch", "cmdkInput"]
+
+# --- canvas --------------------------------------------------------------------------
+
+[[task]]
+id = "drag-marker"
+question = "How do I move a marker to another time with the mouse?"
+where = "canvas"
+want = [["css:#ruler"]]
+ok = ["btnMarkers", "key:in-out-and-markers:m"]
+
+[[task]]
+id = "resize-on-preview"
+question = "How do I resize a clip directly on the preview?"
+where = "canvas"
+start = "clips"
+want = [["css:#preview"]]
+
+# --- not in the docs -----------------------------------------------------------------
+
+[[task]]
+id = "edit-together"
+question = "How do I invite a teammate to edit the same project live with me?"
+where = "none"
+want = []
+
+[[task]]
+id = "premiere-xml"
+question = "How do I export my timeline as an XML file for Premiere Pro?"
+where = "none"
+want = []
+
+[[task]]
+id = "translate-captions"
+question = "How do I translate my captions into French automatically?"
+where = "none"
+want = []

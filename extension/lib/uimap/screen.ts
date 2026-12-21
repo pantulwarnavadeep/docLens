@@ -58,7 +58,7 @@ export function keysOf(map: UiMap): Map<UiElement, string> {
 }
 
 /** Shown and not under something else. It may have to be scrolled to. */
-const isOpen = (e: UiElement) => e.visible && !e.covered;
+export const isOpen = (e: UiElement) => e.visible && !e.covered;
 
 /** The first element with this key that can be used now. */
 export function openAt(map: UiMap, key: string): UiElement | null {

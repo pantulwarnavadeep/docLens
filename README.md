@@ -81,7 +81,8 @@ uv run doclens eval fablecut                                   # answers too
 
 Models are tried in the order set in `backend/src/doclens/providers/models.toml`
 (Groq first). Paid models are never used unless `allow_paid = true` is set there.
-Only the question and doc excerpts are sent to a cloud model.
+Only the question, doc excerpts and, in Guide mode, the app's own list of controls are sent to
+a cloud model.
 
 ## Guide mode
 
@@ -101,6 +102,14 @@ extension draws over the page.
 4. Open FableCut (`http://localhost:7777`), click the DocLens icon, paste the
    token in Settings, and ask.
 
+Run `doclens explore` once as well (see below). Without it, Guide mode knows only the
+controls the docs list, and can show the way to fewer of them.
+
+When you ask, the extension tells the local server which controls can be used right now.
+Cloud AI models do not see that list, nor your tags, unless you turn on **Let cloud AI
+models see which controls are on the page, and my tags** in Settings. It is off by default.
+On or off, the names of your files, clips and projects are left out.
+
 From the terminal, `uv run --extra ml doclens guide "how do I lock a track?"`
 prints the same steps and the controls they point at.
 
@@ -111,11 +120,19 @@ uv run doclens guide-eval fablecut --oracle   # the extension alone: expected co
 uv run --extra ml doclens guide-eval fablecut # model plans, then the live run
 ```
 
+This asks 40 questions, some about controls that are not on screen, and follows the cursor
+to see whether it gets to the right control:
+
+```sh
+uv run doclens match-eval fablecut --oracle --repo <FableCut clone>   # expected controls, no model
+uv run --extra ml doclens match-eval fablecut --model groq-gpt-oss-120b --repo <FableCut clone>
+```
+
 Crawling, ingesting and indexing again only process pages whose content changed. Crawled docs stay in
 `data/` for your own use. Do not redistribute them.
 
-The UI map (the list of what is on the page right now, which Guide mode will choose
-from) is checked against Chrome's own accessibility tree, in 26 states of a FableCut
+The UI map (the list of what is on the page right now, which Guide mode matches its steps
+with) is checked against Chrome's own accessibility tree, in 26 states of a FableCut
 copy with made-up media:
 
 ```sh
@@ -140,7 +157,8 @@ Open FableCut, press F12 and choose the **DocLens** tab (it may be behind `»`).
 3. After a reload the list says which tags were found. **Show** points at one.
 
 Tags are stored on this machine, for each FableCut version. **Export** and **Import** use a
-JSON file. Answers do not use tags yet; that comes with the doc-to-UI matcher (P5).
+JSON file. When a step speaks of something you tagged, by its label or its task, the cursor
+goes to the element you tagged.
 
 This tags nine controls in the real panel, reloads, and checks where each tag points:
 
@@ -170,7 +188,7 @@ uv run doclens explore fablecut --add <recording.json>
 ```
 
 While recording, your clicks work as always, so use a project you do not mind changing.
-Only clicks are recorded, never what you type. Answers do not use the graph yet (P5).
+Only clicks are recorded, never what you type.
 
 ## Checks
 

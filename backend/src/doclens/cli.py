@@ -194,6 +194,29 @@ def main() -> int:
     guide_eval_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
     _model_args(guide_eval_parser)
 
+    match_parser = commands.add_parser(
+        "match-eval", help="check that documented steps lead to the right controls, live"
+    )
+    match_parser.add_argument("app", choices=guided)
+    match_parser.add_argument("--tasks", type=Path, help="default: evals/<app>/match.toml")
+    match_parser.add_argument("--plans", type=Path, help="reuse saved plans (no model calls)")
+    match_parser.add_argument(
+        "--resume", type=Path, help="plan only the tasks this plans file lacks (needs --model)"
+    )
+    match_parser.add_argument("--replan", nargs="+", default=[], help="with --resume: plan again")
+    match_parser.add_argument(
+        "--wait-quota", action="store_true", help="wait for a spent quota instead of stopping"
+    )
+    match_parser.add_argument(
+        "--oracle", action="store_true", help="take the expected controls as the plan: no model"
+    )
+    match_parser.add_argument("--extension", type=Path, default=EXTENSION_BUILD)
+    match_parser.add_argument("--repo", type=Path, help="the app repo's root folder")
+    match_parser.add_argument("--port", type=int, help="port for the scratch app")
+    match_parser.add_argument("--only", nargs="+", help="task ids to run")
+    match_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
+    _model_args(match_parser)
+
     map_parser = commands.add_parser(
         "map-eval", help="check the extension's UI map against Chrome, screen by screen"
     )
@@ -286,6 +309,8 @@ def main() -> int:
             return _explore(args, args.data_dir)
         if args.command == "guide-eval":
             return _guide_eval(args, args.data_dir)
+        if args.command == "match-eval":
+            return _match_eval(args, args.data_dir)
         if args.command == "serve":
             return _serve(args, args.data_dir)
         if args.command == "eval":
@@ -510,7 +535,19 @@ def _engine(args: argparse.Namespace, data_dir: Path, retriever, guide: bool = F
     if guide:
         entries, defaults = _registry_for_guide(args.app, data_dir)
         hints = LOCAL_APPS[args.app].registry.hints
-        engine = GuideEngine(retriever, router, title, entries, defaults, hints=hints, **options)
+        catalog = _catalog(args.app, data_dir, entries, defaults, retriever)
+        private = all(m.capabilities.local for m in router.chain)
+        engine = GuideEngine(
+            retriever,
+            router,
+            title,
+            entries,
+            defaults,
+            hints=hints,
+            catalog=catalog,
+            private=private,
+            **options,
+        )
     else:
         engine = AnswerEngine(retriever, router, title, **options)
     return engine, [m.name for m in router.chain]
@@ -534,6 +571,25 @@ def _registry_for_guide(app: str, data_dir: Path):
     source = LOCAL_APPS[app].registry
     assert source is not None
     return read_json(found[-1]).entries, source.defaults()
+
+
+def _catalog(app: str, data_dir: Path, entries, defaults, retriever=None):
+    """The docs' controls joined with the UI graph of the same version, if there is one.
+
+    Without a retriever, controls are ranked by words alone."""
+    from doclens.core.guide.catalog import Catalog
+    from doclens.core.uigraph.model import graph_file, read
+
+    path = graph_file(data_dir, app, entries[0].version) if entries else None
+    if path is None or not path.is_file():
+        print(f"no UI graph for this version; run: doclens explore {app}", file=sys.stderr)
+        return Catalog(entries, defaults)
+    embed = retriever and (
+        lambda texts: [e.dense for e in retriever.embedder.embed_documents(texts)]
+    )
+    source = LOCAL_APPS[app].registry if app in LOCAL_APPS else None
+    describe = source.describe if source else None
+    return Catalog(entries, defaults, read(path), embed, describe)
 
 
 def _guide(args: argparse.Namespace, data_dir: Path) -> int:
@@ -563,6 +619,7 @@ def _guide(args: argparse.Namespace, data_dir: Path) -> int:
         )
         where = where or (" > ".join(step.menu_path) if step.menu_path else "not on screen")
         warning = "  [destructive]" if step.destructive else ""
+        warning += "  [found by its name, not tied to it by the docs]" * (step.origin == "page")
         print(f"   -> {step.ui_id} ({step.label}): {where}{warning}")
     print()
     for n in guide.citations:
@@ -617,6 +674,7 @@ def _plan_tasks(args: argparse.Namespace, data_dir: Path, tasks, out: Path) -> d
                 inference_s=round(guide.inference, 2),
                 reason=guide.reason,
                 steps=[dataclasses.asdict(step) for step in guide.steps],
+                candidates=guide.candidates,
             )
         except AllModelsFailed as error:
             print(f"[{n}/{len(tasks)}] {task.id}: {error}", file=sys.stderr, flush=True)
@@ -1028,6 +1086,125 @@ def _add_recording(app: str, file: Path, data_dir: Path) -> int:
     return 0
 
 
+def _match_eval(args: argparse.Namespace, data_dir: Path) -> int:
+    """Plan each task (a model, saved plans or the oracle), then follow it in the live app."""
+    import shutil
+    import tempfile
+    from datetime import datetime
+
+    from doclens.core.evals import match as grading
+    from doclens.core.evals.guide import load_plans
+    from doclens.core.evals.guide_live import extension_browser, fresh_app
+    from doclens.core.evals.match_live import follow, misplaced
+    from doclens.core.guide.candidates import fill
+    from doclens.core.guide.plan import GuideEngine
+    from doclens.providers.config import ConfigError
+
+    if (args.resume or args.replan) and not (args.resume and args.model):
+        print("error: --resume needs --model, and --replan needs both", file=sys.stderr)
+        return 1
+    source = LOCAL_APPS[args.app].registry
+    assert source is not None and source.exploring is not None
+    prepared = source.exploring.prepared
+    tasks_file = args.tasks or EVALS_DIR / args.app / "match.toml"
+    tasks = grading.load_tasks(tasks_file)
+    total = len(tasks)
+    if args.only:
+        tasks = [t for t in tasks if t.id in set(args.only)]
+    root = _repo_root(args.app, args.repo)
+    if root is None:
+        return 1
+    stem = f"{args.app}-{datetime.now():%Y%m%d-%H%M}-match-"
+    stem += "oracle" if args.oracle else args.model or "model"
+    try:
+        entries, defaults = _registry_for_guide(args.app, data_dir)
+        engine = GuideEngine(
+            None,  # type: ignore[arg-type]  # only matches here; planning has an engine of its own
+            None,  # type: ignore[arg-type]
+            APP_TITLES.get(args.app, args.app),
+            entries,
+            defaults,
+            hints=source.hints,
+            catalog=_catalog(args.app, data_dir, entries, defaults),
+        )
+        if args.oracle:
+            plans, note = grading.oracle_plans(tasks, engine), "the expected controls (no model)"
+        elif args.plans:
+            plans, note = load_plans(args.plans, args.model), args.plans.name
+        else:
+            out = args.resume or data_dir / "evals" / f"{stem}-plans.json"
+            plans, note = _plan_tasks(args, data_dir, tasks, out), out.name
+            print(f"plans      {out}")
+    except PlanningStopped:
+        print(f"continue later with --resume {out}", file=sys.stderr)
+        return 1
+    except (ConfigError, MissingRegistry, ValueError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    missing = [t.id for t in tasks if t.id not in plans]
+    if missing:
+        print(f"error: no plan for {len(missing)} tasks: {', '.join(missing)}", file=sys.stderr)
+        return 1
+    known = {
+        e.ui_id: (
+            fill(e.expected_selector, defaults) if e.expected_selector else None,
+            fill(e.label, defaults),
+        )
+        for e in entries
+    }
+    serve = lambda folder: source.serve(root, folder, args.port or source.default_port)  # noqa: E731
+    results = []
+    shots = data_dir / "evals" / f"{stem}-shots"
+    with tempfile.TemporaryDirectory(prefix="doclens-seed-") as temporary:
+        seed = Path(temporary) / "project"
+        try:
+            if any(t.clips for t in tasks):
+                with _scratch_app(source, root, args) as (browser, _, media):
+                    for state in source.screens(browser.page, media):
+                        if state == prepared:
+                            break
+                    browser.page.wait_for_timeout(1500)  # the app saves the project
+                    shutil.copytree(media[0].parent.parent / "project", seed)
+            with extension_browser(args.extension) as browser:
+                for n, task in enumerate(tasks, 1):
+                    plan, start = plans[task.id], seed if task.clips else None
+                    with fresh_app(browser, serve, source.ready_selector, task, start) as url:
+                        result = follow(
+                            browser, url, task, plan, engine.place, known, source.secret, shots
+                        )
+                    result.ranks = [
+                        grading.best_rank(g, plan.candidates, engine.catalog, task.names)
+                        for g in task.want
+                    ]
+                    results.append(result)
+                    ends = [f"{'>'.join([*s.clicked, s.status])}{s.landed}" for s in result.steps]
+                    verdict = "right" if result.success else "WRONG"
+                    print(
+                        f"[{n}/{len(tasks)}] {task.id} ({task.where}): {verdict} {ends}", flush=True
+                    )
+        except Exception as error:  # the server, the browser or the extension failed
+            print(f"error: stopped: {type(error).__name__}: {error}", file=sys.stderr)
+            return 1
+    meta = {
+        "app": f"{args.app} {entries[0].version}, a scratch copy with made-up media",
+        "date": datetime.now().isoformat(timespec="minutes"),
+        "tasks": f"{len(tasks)} of {total} in {tasks_file.name}",
+        "plans": note,
+        "models": ", ".join(sorted({p.model or "none" for p in plans.values()})),
+        "tasks that say something else of the page than the page itself": ", ".join(
+            misplaced(results)
+        )
+        or "none",
+    }
+    report = args.report_dir / f"{stem}.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(grading.render(results, meta), encoding="utf-8", newline="\n")
+    for key, value in {**meta, **grading.totals(results)}.items():
+        print(f"{key}: {value}")
+    print(f"report: {report}")
+    return 1 if any(r.leaked for r in results) else 0
+
+
 def _explore(args: argparse.Namespace, data_dir: Path) -> int:
     """Explore a scratch copy of the app, then walk the graph again in another one."""
     from datetime import datetime
@@ -1090,6 +1267,11 @@ def _explore(args: argparse.Namespace, data_dir: Path) -> int:
                 ).run()
             after = files(folder)
         graph = model.UiGraph.model_validate(found.graph.model_dump())
+        graph.known = {
+            ui_id: tuple(sorted(found.marks[css]))
+            for ui_id, css in marks.items()
+            if css in found.marks
+        }
         took = datetime.now() - began
         if found.stopped:
             print(f"STOPPED: {found.stopped}", flush=True)
@@ -1142,7 +1324,8 @@ def _serve(args: argparse.Namespace, data_dir: Path) -> int:
     except (ConfigError, MissingRegistry) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    api = build_api({args.app}, guides.answer, guides.guide, {"models": chain})
+    guide = lambda app, question, page: guides.guide(app, question, page=page)  # noqa: E731
+    api = build_api({args.app}, guides.answer, guide, {"models": chain})
     try:
         server = make_server(api, token, args.port, origins=args.origin)
     except OSError as error:

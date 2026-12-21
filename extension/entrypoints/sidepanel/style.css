@@ -28,6 +28,15 @@ form.settings label {
   flex-direction: column;
   gap: 4px;
 }
+form.settings label.check {
+  flex-direction: row;
+  align-items: baseline;
+}
+.hint {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
 textarea,
 input {
   font: inherit;

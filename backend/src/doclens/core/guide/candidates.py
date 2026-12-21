@@ -1,8 +1,8 @@
 """Pick the registry controls that a guide step for one question may point at.
 
-The registry has a few hundred controls: too many to list in every prompt. The
-model is shown, and its JSON schema allows, only the best few dozen for the
-question. Scoring is plain word overlap, so it is cheap and predictable:
+An app has hundreds of controls: too many to list in every prompt. The model is
+shown, and its JSON schema allows, only the best few dozen for the question.
+Scoring is plain word overlap, so it is cheap and predictable:
 
 - words of the question found in a control's label count most, then words found
   in its description or menu path;
@@ -11,6 +11,8 @@ question. Scoring is plain word overlap, so it is cheap and predictable:
 - a control whose label or shortcut appears in the retrieved excerpts gets a
   bonus, so the controls the docs talk about are kept even when the question
   uses other words;
+- with `near` (how close each control's meaning is to the question's), the two rankings
+  are merged by reciprocal rank, so a control can also be found by other words;
 - when a button that opens a small dialog ranks high, the dialog's controls come
   with it, since the next steps happen there.
 """
@@ -24,6 +26,8 @@ from doclens.core.schemas import UIEntry
 LIMIT = 40
 SMALL_DIALOG = 8
 """A dialog with at most this many controls is offered whole. Larger ones must score."""
+RRF_K = 60
+"""The usual constant of reciprocal rank fusion."""
 OPENERS = 3
 """How many of the best-ranked openers bring their dialog along."""
 
@@ -130,6 +134,7 @@ def candidates(
     defaults: Mapping[str, str] | None = None,
     limit: int = LIMIT,
     opener: Callable[[UIEntry], str | None] | None = None,
+    near: Mapping[str, float] | None = None,
 ) -> list[UIEntry]:
     """The best-scoring controls for the question, best first; ties keep registry order.
 
@@ -146,8 +151,23 @@ def candidates(
         if value > 0:
             scored.append((-value, position, entry))
     scored.sort(key=lambda item: (item[0], item[1]))
-    best = [entry for _, _, entry in scored[:limit]]
+    best = [entry for _, _, entry in scored]
+    if near:
+        best = _merged(best, entries, near)
+    best = best[:limit]
     return _with_dialogs(best, entries, opener)[:limit] if opener else best
+
+
+def _merged(
+    by_words: Sequence[UIEntry], entries: Sequence[UIEntry], near: Mapping[str, float]
+) -> list[UIEntry]:
+    by_meaning = sorted(entries, key=lambda e: -near.get(e.ui_id, -1.0))[: 2 * LIMIT]
+    total: dict[str, float] = {}
+    for ranking in (by_words, by_meaning):
+        for rank, entry in enumerate(ranking, 1):
+            total[entry.ui_id] = total.get(entry.ui_id, 0.0) + 1 / (RRF_K + rank)
+    by_id = {e.ui_id: e for e in entries}
+    return [by_id[i] for i in sorted(total, key=lambda i: -total[i])]
 
 
 def _with_dialogs(

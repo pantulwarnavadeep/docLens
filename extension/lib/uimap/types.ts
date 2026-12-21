@@ -46,7 +46,8 @@ export interface UiElement {
   state: ElementState;
   /** Rendered: laid out and not hidden by style. It may still be scrolled away. */
   visible: boolean;
-  /** Some of it is inside the window and not cut off by a scrolling panel. */
+  /** Some of it is inside the window, not cut off by a scrolling panel nor wholly under a
+   * column or header pinned in one. */
   inViewport: boolean;
   /** Something else is drawn over it, such as an open dialog. */
   covered: boolean;
