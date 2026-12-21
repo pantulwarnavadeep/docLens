@@ -138,8 +138,14 @@ export default defineContentScript({
       // The ask bar and the step card: on any localhost page, so the bar can say when the
       // page is not an app it knows.
       if (message.kind === 'doclens:bar') {
-        if (message.open) bar.show();
+        const open = message.open === 'toggle' ? !bar.open : message.open;
+        if (open) bar.show();
         else bar.hide();
+        sendResponse({ ok: true });
+        return;
+      }
+      if (message.kind === 'doclens:bar-move') {
+        bar.move(message.phase, message.dx, message.dy);
         sendResponse({ ok: true });
         return;
       }

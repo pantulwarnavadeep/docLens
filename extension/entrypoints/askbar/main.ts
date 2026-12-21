@@ -56,8 +56,11 @@ async function main(): Promise<void> {
   $('.logo').innerHTML = LOGO; // constants
   $('.panel').innerHTML = ICONS.panel;
   $('.close').innerHTML = ICONS.close;
+  $('.grip').innerHTML = ICONS.grip;
   $('.details .glyph').innerHTML = ICONS.panel;
-  const tab = await ownTab();
+  const own = ownTab();
+  movable(own); // at once: the bar can be taken hold of as soon as it shows
+  const tab = await own;
   if (tab === null) return;
   const close = () => void toPage(tab, { kind: 'doclens:bar', open: false });
   const app = (await toPage<PingReply>(tab, { kind: 'doclens:ping' }))?.app;
@@ -103,6 +106,39 @@ async function main(): Promise<void> {
       input.disabled = false;
       input.focus();
     }
+  });
+}
+
+/** Lets the user move the bar. The pointer soon leaves this frame, so the page follows it
+ * from the moment the bar is taken hold of; this page only says where in the bar that was. */
+function movable(own: Promise<number | null>): void {
+  // In the order they were made: each waits for the tab, which is found once.
+  const move = (phase: 'grab' | 'drop' | 'by' | 'reset', dx = 0, dy = 0) =>
+    void own.then((tab) => tab !== null && toPage(tab, { kind: 'doclens:bar-move', phase, dx, dy }));
+
+  document.addEventListener('pointerdown', (e) => {
+    const on = e.target as Element;
+    const handle = on.closest('.grip, .logo') !== null || on === form || on === status;
+    if (!handle || e.button !== 0) return;
+    e.preventDefault(); // no text selected, and the question keeps the keyboard
+    move('grab', e.clientX, e.clientY);
+  });
+  // Let go before the page took over: a click.
+  document.addEventListener('pointerup', () => move('drop'));
+
+  $<HTMLButtonElement>('.grip').addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 96 : 24;
+    const by: Record<string, [number, number]> = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
+    };
+    const [dx, dy] = by[e.key] ?? [0, 0];
+    if (e.key === 'Home') move('reset');
+    else if (dx || dy) move('by', dx, dy);
+    else return;
+    e.preventDefault();
   });
 }
 

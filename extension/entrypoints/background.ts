@@ -11,12 +11,12 @@ export default defineBackground(() => {
   browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch((error: unknown) => {
     console.error('DocLens: could not set the side panel behaviour', error);
   });
-  // The hotkey (Alt+Shift+H unless the user changed it): the ask bar on a local app's page,
-  // else the side panel. Opening the panel must happen in the hotkey's own turn.
+  // The hotkey (Alt+Shift+H unless the user changed it): opens or closes the ask bar on a
+  // local app's page, else opens the side panel. Opening the panel must happen in the hotkey's own turn.
   browser.commands.onCommand.addListener((command, tab) => {
     if (command !== 'ask' || tab?.id === undefined) return;
     if (tab.url && LOCAL.test(tab.url)) {
-      browser.tabs.sendMessage(tab.id, { kind: 'doclens:bar', open: true }, { frameId: 0 }).catch(() => undefined);
+      browser.tabs.sendMessage(tab.id, { kind: 'doclens:bar', open: 'toggle' }, { frameId: 0 }).catch(() => undefined);
     } else {
       browser.sidePanel.open({ tabId: tab.id }).catch(() => undefined);
     }

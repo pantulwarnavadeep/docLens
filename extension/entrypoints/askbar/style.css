@@ -20,7 +20,7 @@ body {
   align-items: center;
   gap: 8px;
   height: 60px;
-  padding: 0 11px 0 20px;
+  padding: 0 11px 0 6px;
 }
 .logo {
   display: grid;
@@ -71,6 +71,25 @@ button:hover {
   color: var(--ink);
   background: rgba(255, 255, 255, 0.09);
 }
+/* The bar moves: by its grip, its logo or any empty part of it. */
+.grip {
+  width: 22px;
+  border-radius: 8px;
+  cursor: grab;
+  opacity: 0.7;
+}
+.grip:hover {
+  opacity: 1;
+}
+.bar,
+.logo,
+.status {
+  cursor: grab;
+}
+input,
+.said {
+  cursor: auto;
+}
 button:focus-visible {
   outline: 2px solid var(--marker);
   outline-offset: 1px;
@@ -108,7 +127,7 @@ button:focus-visible {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 2px 16px 14px 54px;
+  padding: 2px 16px 14px 70px;
   font-size: 13.5px;
 }
 .status[hidden] {

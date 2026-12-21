@@ -175,12 +175,16 @@ export type ToPage =
   /** Show the first step that has something to point at. */
   | { kind: 'doclens:start'; steps: Step[] }
   | { kind: 'doclens:clear' }
-  /** Show or hide the ask bar (the hotkey, or the bar itself). */
-  | { kind: 'doclens:bar'; open: boolean }
+  /** Show or hide the ask bar: the bar itself, or the hotkey, which toggles it. */
+  | { kind: 'doclens:bar'; open: boolean | 'toggle' }
   /** From the card frame: what to show now. */
   | { kind: 'doclens:card-get' }
   /** From the bar or card frame: how tall its content is. */
   | { kind: 'doclens:frame-size'; which: 'bar' | 'card'; height: number }
+  /** From the bar frame: moving it. `grab`: the user took hold of it at (dx, dy) in the
+   * bar, and the page follows the pointer until it is let go; `drop`: let go in the bar;
+   * `by`: moved by (dx, dy) (the arrow keys); `reset`: back at the top in the middle. */
+  | { kind: 'doclens:bar-move'; phase: 'grab' | 'drop' | 'by' | 'reset'; dx: number; dy: number }
   /** What is on the page now (lib/uimap). `maxChars` adds the short form for a prompt. */
   | { kind: 'doclens:map'; maxChars?: number }
   /** What to keep of these elements of the last map (all, without `ids`). */

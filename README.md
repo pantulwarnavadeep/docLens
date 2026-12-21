@@ -112,8 +112,13 @@ ask and press Enter. The bar closes, the cursor moves to the first control, and 
 under it says what to do there, with the control's name highlighted, **Step 1 of 3**,
 **Back** and **Next** (**Done** on the last step). **Details** opens the side panel with the
 whole answer and its sources; **✕** ends the guide. If the answer has nothing to point at,
-the bar shows it instead. Esc closes the bar and gives
+the bar shows it instead. Esc, or Alt+Shift+H again, closes the bar and gives
 FableCut the keyboard back.
+
+To move the bar, drag it by the dots on its left, its logo or any empty part of it. It
+stays where you leave it, also after a reload, and never goes off the window. With the dots
+focused (Tab), the arrow keys move it (Shift for bigger steps). Double-click the dots, or
+press Home on them, to put it back at the top.
 
 What you type in the bar and click in the card never reaches FableCut, so its shortcuts
 do not fire. The bar, the card and the side panel show the same conversation.
