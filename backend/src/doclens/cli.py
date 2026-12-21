@@ -281,6 +281,12 @@ def main() -> int:
         help="only add a recording exported from the DevTools panel to the graph",
     )
 
+    recipes_parser = commands.add_parser(
+        "recipes", help="list an app's recipes and check that their controls exist"
+    )
+    recipes_parser.add_argument("app", choices=guided)
+    recipes_parser.add_argument("--file", type=Path, help="default: <data-dir>/recipes/<app>.toml")
+
     eval_parser = commands.add_parser("eval", help="grade retrieval and answers on a Q/A set")
     eval_parser.add_argument("app", choices=sorted(APPS))
     eval_parser.add_argument(
@@ -329,6 +335,8 @@ def main() -> int:
             return _tag_eval(args)
         if args.command == "explore":
             return _explore(args, args.data_dir)
+        if args.command == "recipes":
+            return _recipes(args, args.data_dir)
         if args.command == "guide-eval":
             return _guide_eval(args, args.data_dir)
         if args.command == "match-eval":
@@ -1349,6 +1357,41 @@ def _match_eval(args: argparse.Namespace, data_dir: Path) -> int:
         print(f"{key}: {value}")
     print(f"report: {report}")
     return 1 if any(r.leaked for r in results) else 0
+
+
+def _recipes(args: argparse.Namespace, data_dir: Path) -> int:
+    """Each recipe of the app, and any control it names that the registry lacks."""
+    from pydantic import ValidationError
+
+    from doclens.core.recipes.model import load, problems, recipe_file
+
+    path = args.file or recipe_file(data_dir, args.app)
+    if not path.is_file():
+        print(f"no recipes: {path} does not exist", file=sys.stderr)
+        return 1
+    try:
+        book = load(path)
+    except ValidationError as error:
+        print(f"{path} is not a valid recipe file:\n{error}", file=sys.stderr)
+        return 1
+    if book.app != args.app:
+        print(f"{path} holds recipes for {book.app}, not {args.app}", file=sys.stderr)
+        return 1
+    try:
+        entries, _ = _registry_for_guide(args.app, data_dir)
+    except MissingRegistry as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    wrong = problems(book, {e.ui_id for e in entries})
+    print(f"{len(book.recipes)} recipes for {book.app} {book.version} in {path}")
+    for recipe in book.recipes:
+        checked = f"checked on {recipe.checked}" if recipe.checked else "not checked yet"
+        mark = "BROKEN" if recipe.id in wrong else "ok"
+        size = f"{len(recipe.steps)} steps, {len(recipe.asks)} ways to ask"
+        print(f"  {mark:6} {recipe.id}: {size}, {checked}")
+        for problem in wrong.get(recipe.id, []):
+            print(f"         {problem}")
+    return 1 if wrong else 0
 
 
 def _explore(args: argparse.Namespace, data_dir: Path) -> int:

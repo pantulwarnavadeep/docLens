@@ -60,6 +60,17 @@ async function main(): Promise<void> {
   $('.details .glyph').innerHTML = ICONS.panel;
   const own = ownTab();
   movable(own); // at once: the bar can be taken hold of as soon as it shows
+  // At once too: Enter pressed before the tab is known must not send the form as a page
+  // load, which would lose the question. It is asked once the tab is known.
+  let ask: ((question: string) => Promise<void>) | null = null;
+  let early: string | null = null;
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const question = input.value.trim();
+    if (!question || input.disabled) return;
+    if (ask) void ask(question);
+    else early = question;
+  });
   const tab = await own;
   if (tab === null) return;
   const close = () => void toPage(tab, { kind: 'doclens:bar', open: false });
@@ -84,10 +95,7 @@ async function main(): Promise<void> {
   details.onclick = openPanel;
   $<HTMLButtonElement>('.close').onclick = close;
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const question = input.value.trim();
-    if (!question || input.disabled) return;
+  ask = async (question: string) => {
     input.disabled = true;
     enter.hidden = true;
     say(title ? `Reading the ${title} docs…` : 'Reading the docs…', { busy: true });
@@ -106,7 +114,8 @@ async function main(): Promise<void> {
       input.disabled = false;
       input.focus();
     }
-  });
+  };
+  if (early !== null) void ask(early);
 }
 
 /** Lets the user move the bar. The pointer soon leaves this frame, so the page follows it

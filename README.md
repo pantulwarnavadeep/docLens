@@ -235,6 +235,32 @@ TikTok" becomes "vertical 9:16 canvas"); the search uses both. It uses the `rewr
 in `models.toml`, the smaller free model first. Only the question is sent, as for answers.
 If no model answers, the question is searched as asked. `--no-rewrite` turns it off.
 
+## Recipes
+
+A recipe is a task's steps, written once and checked on the app, so the cursor can guide it
+without asking a model. They are kept in `data/recipes/<app>.toml`, on this computer only,
+since their steps retell the app's docs. A step can say what is true once it is done; the
+cursor then moves to the next step by itself when that happens, and the card says so if a
+click did not do it.
+
+```toml
+app = "fablecut"
+version = "1.24.0"
+
+[[recipes]]
+id = "export-video"
+goal = "Export the project as a video file"
+asks = ["How do I export?", "save my video as mp4"]
+
+[[recipes.steps]]
+say = "Click Export at the top right."
+control = "btnExport"
+then = { shows = ["dlvFormat"] }
+```
+
+`doclens recipes fablecut` lists them and names any control the app's registry does not
+have. Questions are not matched with recipes yet: that is the next step of the rebuild.
+
 ## Checks
 
 CI runs these in `backend/`:

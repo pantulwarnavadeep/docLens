@@ -126,6 +126,23 @@ class _Payload(BaseModel):
 
 
 @dataclass
+class Seen:
+    """A control a step's check looks for, and where it would be on the page."""
+
+    label: str
+    match: Match
+
+
+@dataclass
+class Expect:
+    """What is true once a step is done (a recipe's `then`). The extension moves on when it
+    becomes true after the step was shown, or once the user used the step's control."""
+
+    shows: list[Seen] = field(default_factory=list)
+    hides: list[Seen] = field(default_factory=list)
+
+
+@dataclass
 class GuideStep:
     instruction: str
     citations: list[int]
@@ -146,6 +163,8 @@ class GuideStep:
     origin: Literal["docs", "page"] = "docs"
     """page: the model pointed at nothing, and code found the one control its answer names
     in the UI graph or on the page. The docs do not tie that control to the step."""
+    expect: Expect | None = None
+    """How to tell that the step worked. Only recipes say so."""
 
 
 @dataclass
@@ -153,6 +172,8 @@ class Guide(Answer):
     steps: list[GuideStep] = field(default_factory=list)
     candidates: list[str] = field(default_factory=list)
     """Ids the model could choose from, best first."""
+    recipe: str | None = None
+    """The id of the recipe the steps come from; None: a model wrote them."""
 
 
 def controls_list(

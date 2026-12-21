@@ -144,6 +144,11 @@ export class Pointer {
     this.show(view);
   }
 
+  /** A line under the step on the card shown now. */
+  remark(note: string): void {
+    if (this.view) this.show({ ...this.view, note });
+  }
+
   /** How tall the card's content is, as the card frame measured it. */
   fit(height: number): void {
     this.height = Math.max(48, Math.min(320, Math.ceil(height)));

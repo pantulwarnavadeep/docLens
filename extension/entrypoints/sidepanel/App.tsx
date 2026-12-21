@@ -348,10 +348,6 @@ export default function App() {
               </ul>
             </>
           )}
-          <p className="meta">
-            Answered by {reply.model ?? 'no model'}
-            {reply.tries > 1 ? `, on try ${reply.tries}` : ''}
-          </p>
         </section>
       )}
     </main>

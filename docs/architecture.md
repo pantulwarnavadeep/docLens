@@ -189,6 +189,22 @@ the prompt shows it beside the question. `core/evals/wording.py` measures, witho
 answers, whether each way of asking finds the right control and clears the bar; the ways
 come from `evals/<app>/wording.toml` and from tasks recorded in the DevTools panel.
 
+### Recipes (rebuild, R1)
+
+A recipe is one task the docs describe, written once and checked on the app: its goal, the
+ways people ask for it, and its steps. Each step names its control by registry id and may
+say what is true once it is done (`then`: controls that show or hide). `core/recipes/model.py`
+reads `data/recipes/<app>.toml` and names controls the registry lacks (`doclens recipes`).
+`core/recipes/play.py` turns a recipe into the same `Guide` a model's answer gives, with no
+model call: steps are made by `make_step`, placed on the page by `GuideEngine.place`, and a
+step's check carries each control as it would be found on that page.
+
+In the extension, `StepGuide` watches a step that has a check. It moves on once the check
+comes true after the step was shown, or, when it was already true, once the user used the
+step's own control. The background then shows the next step of the shared conversation, or
+ends the guide after the last. If the control was used and the check is still not true 3 s
+later, the card says what did not appear. Matching a question with a recipe comes in R3.
+
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
 
 ## Code layout

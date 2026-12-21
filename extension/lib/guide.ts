@@ -1,14 +1,17 @@
 // Shows one step on the page and keeps it right while the user works: the cursor
 // moves from "open this first" to the control once it appears, and finds the control
-// again when the app redraws it.
+// again when the app redraws it. A step with a check (a recipe's) is watched: once it has
+// worked, the guide moves on by itself.
 
 import { isRendered } from './locate';
-import type { CardView, Place, PointResult, StartReply, Step } from './messages';
+import type { CardView, Expect, Place, PointResult, Seen, StartReply, Step, StepDone } from './messages';
 import { Pointer, plain } from './pointer';
 import { destination, type Destination } from './route';
 import type { Targeter } from './target';
 
 const CHECK_MS = 250;
+/** How long after the user used a step's control its check may take to come true. */
+const WORKED_MS = 3000;
 
 /** Keys to show beside the text, unless the text already has them. */
 function extraKeys(step: Step, text: string): string | null {
@@ -53,6 +56,14 @@ export class StepGuide {
   /** Which step of how many is shown, for the card. */
   private place: Place | null = null;
 
+  /** The step's check was already true when it was shown, so only using its control counts. */
+  private metBefore = false;
+  /** When the user last used the step's own control (ms), or 0. */
+  private usedAt = 0;
+  private warned = false;
+  private finished = false;
+  private listening = false;
+
   /** Show a step. `lead` is what to do before it, when the cursor skipped ahead. */
   show(step: Step, lead: string[] = [], place: Place | null = null): PointResult {
     this.place = place;
@@ -95,11 +106,62 @@ export class StepGuide {
   private present(step: Step, lead: string[], to: Destination): PointResult {
     clearInterval(this.timer);
     const result = this.draw(step, lead, to);
-    if (step.ui_id || step.match) this.timer = setInterval(() => this.check(step, lead), CHECK_MS);
+    this.usedAt = 0;
+    this.warned = this.finished = false;
+    if (step.expect) {
+      this.listen();
+      this.metBefore = this.passes(step.expect);
+    }
+    if (step.ui_id || step.match || step.expect) {
+      this.timer = setInterval(() => this.check(step, lead), CHECK_MS);
+    }
     return result;
   }
 
+  /** Notes when the user uses the control the step points at. Only reads: the click goes
+   * on to the app as it would have. */
+  private listen(): void {
+    if (this.listening) return;
+    this.listening = true;
+    const used = (e: Event) => {
+      if (this.at && !this.onOpener && e.target instanceof Node && this.at.contains(e.target)) {
+        this.usedAt = performance.now();
+      }
+    };
+    for (const type of ['click', 'contextmenu', 'change']) document.addEventListener(type, used, true);
+  }
+
+  /** All the controls it shows are on screen, and none it hides. */
+  private passes(expect: Expect): boolean {
+    const there = (seen: Seen) => this.targeter?.find(seen.match, false)?.at === 'control';
+    return expect.shows.every(there) && !expect.hides.some(there);
+  }
+
+  /** True once the step has worked: it came true after the step was shown, or right after
+   * the user used its control. Says so on the card when using it did not work. */
+  private worked(step: Step, expect: Expect): boolean {
+    if (this.finished || !this.targeter) return this.finished;
+    const ok = this.passes(expect);
+    if (ok && (!this.metBefore || this.usedAt > 0)) {
+      this.finished = true;
+      clearInterval(this.timer);
+      const done: StepDone = { kind: 'doclens:step-done', index: this.place?.index ?? 0 };
+      void browser.runtime.sendMessage(done).catch(() => undefined);
+      return true;
+    }
+    if (!ok) this.metBefore = false; // from now on it can come true by what the user does
+    if (this.usedAt > 0 && !this.warned && performance.now() - this.usedAt > WORKED_MS) {
+      this.warned = true;
+      const missing = expect.shows[0]?.label;
+      const stays = expect.hides[0]?.label;
+      const what = missing ? `"${missing}" did not appear` : `"${stays}" is still there`;
+      this.pointer?.remark(`That did not seem to work: ${what}. Try ${step.label ? `"${step.label}"` : 'it'} again.`);
+    }
+    return false;
+  }
+
   private check(step: Step, lead: string[]): void {
+    if (step.expect && this.worked(step, step.expect)) return;
     const gone = this.at !== null && !isRendered(this.at);
     let to = destination(step, this.targeter, false);
     // The way is clear but the control is out of view: scroll to it once.

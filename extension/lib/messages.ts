@@ -58,6 +58,18 @@ export interface PageMatch {
   needs?: string | null;
 }
 
+/** A control a step's check looks for, and where it would be (core/guide/plan.py). */
+export interface Seen {
+  label: string;
+  match: PageMatch;
+}
+
+/** What is true once a step is done: a recipe's `then`. */
+export interface Expect {
+  shows: Seen[];
+  hides: Seen[];
+}
+
 export interface Step {
   instruction: string;
   citations: number[];
@@ -74,6 +86,8 @@ export interface Step {
   match?: PageMatch | null;
   /** page: the docs tie no control to this step; the one the answer names was found by code. */
   origin?: 'docs' | 'page';
+  /** How to tell that the step worked. Only recipes say so. */
+  expect?: Expect | null;
 }
 
 export interface Source {
@@ -98,6 +112,8 @@ export interface GuideReply {
   sources: Source[];
   steps: Step[];
   candidates: number;
+  /** The recipe the steps come from; null: a model wrote them. */
+  recipe?: string | null;
 }
 
 export interface Rect {
@@ -155,6 +171,12 @@ export interface CardView {
 export interface CardEvent {
   kind: 'doclens:card';
   view: CardView | null;
+}
+
+/** Content script to the background: step `index` worked, so the guide moves on. */
+export interface StepDone {
+  kind: 'doclens:step-done';
+  index: number;
 }
 
 /** Which step of how many a point or start message is about. */

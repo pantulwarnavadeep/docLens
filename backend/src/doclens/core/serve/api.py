@@ -67,6 +67,7 @@ def guide_json(guide: Guide) -> Json:
         **answer_json(guide),
         "steps": [asdict(step) for step in guide.steps],
         "candidates": len(guide.candidates),
+        "recipe": guide.recipe,
     }
 
 
