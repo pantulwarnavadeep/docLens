@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>DocLens step</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="card" hidden>
+      <div class="icon"></div>
+      <div class="text" role="status" aria-live="polite">
+        <div class="title"></div>
+        <div class="body"></div>
+        <div class="note"></div>
+      </div>
+      <button class="close" type="button" title="End the guide" aria-label="End the guide"></button>
+      <div class="foot">
+        <div class="progress" aria-hidden="true"></div>
+        <span class="count"></span>
+        <button class="details" type="button" title="The full answer and its sources, in the side panel">
+          <span class="glyph"></span>Details
+        </button>
+        <button class="back" type="button">Back</button>
+        <button class="next" type="button">Next</button>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

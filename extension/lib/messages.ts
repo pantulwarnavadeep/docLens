@@ -135,6 +135,34 @@ export type PointResult =
   | { status: 'not_found'; reason: string }
   | { status: 'text_only'; reason: string };
 
+/** What the step card under the cursor shows (entrypoints/card). Built by the content
+ * script from what it draws, so it always says what is on screen. */
+export interface CardView {
+  icon: 'click' | 'right-click' | 'drag' | 'type' | 'keys' | 'info' | 'warn';
+  title: string;
+  body: string;
+  keys: string | null;
+  /** The name of the control the cursor is on, to be highlighted where the card says it. */
+  mark: string | null;
+  /** Which step of how many, when the guide has several. */
+  index: number | null;
+  total: number | null;
+  danger: boolean;
+  note: string | null;
+}
+
+/** Content script to its tab's extension frames. */
+export interface CardEvent {
+  kind: 'doclens:card';
+  view: CardView | null;
+}
+
+/** Which step of how many a point or start message is about. */
+export interface Place {
+  index: number;
+  total: number;
+}
+
 /** Reply to doclens:start: the step the cursor started at. */
 export interface StartReply {
   index: number;
@@ -143,10 +171,16 @@ export interface StartReply {
 
 export type ToPage =
   | { kind: 'doclens:ping' }
-  | { kind: 'doclens:point'; step: Step }
+  | { kind: 'doclens:point'; step: Step; place?: Place }
   /** Show the first step that has something to point at. */
   | { kind: 'doclens:start'; steps: Step[] }
   | { kind: 'doclens:clear' }
+  /** Show or hide the ask bar (the hotkey, or the bar itself). */
+  | { kind: 'doclens:bar'; open: boolean }
+  /** From the card frame: what to show now. */
+  | { kind: 'doclens:card-get' }
+  /** From the bar or card frame: how tall its content is. */
+  | { kind: 'doclens:frame-size'; which: 'bar' | 'card'; height: number }
   /** What is on the page now (lib/uimap). `maxChars` adds the short form for a prompt. */
   | { kind: 'doclens:map'; maxChars?: number }
   /** What to keep of these elements of the last map (all, without `ids`). */

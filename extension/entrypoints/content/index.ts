@@ -3,6 +3,7 @@
 // types.
 
 import { APPS, detectApp, type AppPage } from '@/lib/apps';
+import { BarFrame } from '@/lib/barframe';
 import { StepGuide } from '@/lib/guide';
 import {
   isToPage,
@@ -109,6 +110,7 @@ export default defineContentScript({
   runAt: 'document_idle',
   main() {
     const guide = new StepGuide();
+    const bar = new BarFrame();
     let live: LiveMap | null = null;
     let tagger: Tagger | null = null;
     let shown = 0;
@@ -131,6 +133,24 @@ export default defineContentScript({
       if (!isToPage(message)) return;
       if (message.kind === 'doclens:ping') {
         sendResponse({ app: detectApp(), url: location.href } satisfies PingReply);
+        return;
+      }
+      // The ask bar and the step card: on any localhost page, so the bar can say when the
+      // page is not an app it knows.
+      if (message.kind === 'doclens:bar') {
+        if (message.open) bar.show();
+        else bar.hide();
+        sendResponse({ ok: true });
+        return;
+      }
+      if (message.kind === 'doclens:card-get') {
+        sendResponse({ view: guide.view });
+        return;
+      }
+      if (message.kind === 'doclens:frame-size') {
+        if (message.which === 'bar') bar.fit(message.height);
+        else guide.fit(message.height);
+        sendResponse({ ok: true });
         return;
       }
       if (message.kind === 'doclens:clear') {
@@ -183,7 +203,9 @@ export default defineContentScript({
           .then((targeter) => {
             if (asked !== shown) return { status: 'text_only', reason: 'something else was asked' };
             guide.targeter = targeter;
-            return message.kind === 'doclens:start' ? guide.start(steps) : guide.show(message.step);
+            return message.kind === 'doclens:start'
+              ? guide.start(steps)
+              : guide.show(message.step, [], message.place ?? null);
           })
           .then(sendResponse, (error: unknown) => {
             const reason = error instanceof Error ? error.message : String(error);

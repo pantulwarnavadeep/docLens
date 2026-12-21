@@ -93,11 +93,14 @@ server on 127.0.0.1 with a token, a Host check and an extension-only origin
 check. `doclens serve` wires it to one guide engine, so both endpoints share a
 model router and its pacing.
 
-The extension (`extension/`, WXT + React, Chrome and Edge) has a side panel that
-asks the API, and a content script that finds each step's control in the live
-page (registry selector, or a unique accessible name if it has none, then the
-shortcut) and
-draws a cursor and ring over it in a closed shadow root. While the control is
+The extension (`extension/`, WXT + React, Chrome and Edge) has a side panel and an
+ask bar (Alt+Shift+H, `entrypoints/askbar`) that ask the API, and a content script
+that finds each step's control in the live page (registry selector, or a unique
+accessible name if it has none, then the shortcut) and draws a cursor and ring over
+it in a closed shadow root, with a step card under it (`entrypoints/card`). The bar
+and the card are extension pages in frames, so the app gets none of their keys or
+clicks; they and the side panel share one conversation per tab in session storage
+(`lib/session.ts`). While the control is
 hidden the cursor is on the next thing to open, and it moves on when the user has
 opened it (`lib/route.ts`, `lib/guide.ts`). It never clicks or
 types, never reads input values, and skips password and payment fields.

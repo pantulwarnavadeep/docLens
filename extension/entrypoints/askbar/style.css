@@ -1,0 +1,167 @@
+/* The frame's element in the page draws the frosted glass; this page stays transparent. */
+:root {
+  color-scheme: normal;
+  --ink: #f3f3f6;
+  --dim: #9a9aa6;
+  --marker: #ffd84a;
+  --marker-ink: #1a1600;
+}
+html,
+body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  color: var(--ink);
+  font: 14px/1.45 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+.bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 60px;
+  padding: 0 11px 0 20px;
+}
+.logo {
+  display: grid;
+  margin-right: 4px;
+}
+input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  caret-color: var(--marker);
+}
+input::placeholder {
+  color: var(--dim);
+}
+input:disabled {
+  color: var(--dim);
+}
+.enter {
+  font: inherit;
+  font-size: 11px;
+  color: var(--dim);
+  padding: 1px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+}
+.enter[hidden] {
+  display: none;
+}
+button {
+  font: inherit;
+  color: var(--dim);
+  cursor: pointer;
+  border: 0;
+  background: none;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+}
+button:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.09);
+}
+button:focus-visible {
+  outline: 2px solid var(--marker);
+  outline-offset: 1px;
+}
+/* While the docs are read: a highlighter stroke running along the bar's lower edge. */
+.sweep {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  overflow: hidden;
+}
+.sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--marker), transparent);
+  animation: sweep 1.3s ease-in-out infinite;
+}
+.sweep[hidden] {
+  display: none;
+}
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 2px 16px 14px 54px;
+  font-size: 13.5px;
+}
+.status[hidden] {
+  display: none;
+}
+.said {
+  flex: 1;
+  white-space: pre-wrap;
+  color: #d4d4dc;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.busy .said {
+  color: var(--dim);
+}
+.error .said {
+  color: #ff9a9d;
+}
+mark {
+  color: var(--marker-ink);
+  font-weight: 600;
+  background: var(--marker);
+  border-radius: 3px 5px 4px 3px;
+  padding: 0 4px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.details {
+  width: auto;
+  height: auto;
+  border-radius: 8px;
+  padding: 3px 10px 3px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.08);
+}
+.details[hidden] {
+  display: none;
+}
+.glyph svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sweep::after {
+    animation-duration: 4s;
+  }
+}

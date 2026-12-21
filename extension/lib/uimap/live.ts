@@ -1,8 +1,8 @@
 // Takes snapshots and counts UI changes between them. The map itself is always built
 // fresh: some state, such as `checked`, changes without any event to listen for.
 
-import { OVERLAY, snapshot, type Snapshot } from './snapshot';
-import { frameDocument, isFrame, shadowOf } from './tree';
+import { snapshot, type Snapshot } from './snapshot';
+import { frameDocument, isFrame, isOverlay, shadowOf } from './tree';
 import type { AppUi, UiMap } from './types';
 
 const WATCH: MutationObserverInit = { subtree: true, childList: true, attributes: true, characterData: true };
@@ -62,7 +62,7 @@ export class LiveMap {
   }
 
   private note(records: MutationRecord[]): void {
-    const ours = (n: Node) => (n as Element).localName === OVERLAY;
+    const ours = isOverlay;
     const real = records.some((r) => !ours(r.target) && ![...r.addedNodes, ...r.removedNodes].some(ours));
     if (real) this.changed = true;
   }
@@ -73,7 +73,7 @@ export class LiveMap {
       this.observer.observe(root, WATCH);
     }
     for (const e of Array.from(root.querySelectorAll('*'))) {
-      if (e.localName === OVERLAY) continue;
+      if (isOverlay(e)) continue;
       const inside = isFrame(e) ? frameDocument(e) : shadowOf(e);
       if (inside) this.watch(inside);
     }

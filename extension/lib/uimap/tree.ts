@@ -2,6 +2,18 @@
 
 type ShadowApi = { dom?: { openOrClosedShadowRoot?: (e: Element) => ShadowRoot | null } };
 
+/** Our own elements: the cursor and step card, and the ask bar. Never part of the page. */
+export const OVERLAYS = new Set(['doclens-guide', 'doclens-ask']);
+
+export function isOverlay(node: Node): boolean {
+  return OVERLAYS.has((node as Element).localName);
+}
+
+/** The page's own topmost element at a point, looking through our overlays. */
+export function pageAt(doc: Document, x: number, y: number): Element | null {
+  return doc.elementsFromPoint(x, y).find((e) => !isOverlay(e)) ?? null;
+}
+
 /** Built-in elements that a page may attach a shadow root to. */
 const SHADOW_TAGS = new Set(
   'article aside blockquote body div footer h1 h2 h3 h4 h5 h6 header main nav p section span'.split(' '),
@@ -77,7 +89,7 @@ export function originOf(element: Element): { x: number; y: number } {
 
 /** The innermost element drawn at a point of the top window. */
 export function hitDeep(x: number, y: number, doc: Document): Element | null {
-  let hit = doc.elementFromPoint(x, y);
+  let hit = pageAt(doc, x, y);
   while (hit) {
     let inner: Element | null;
     if (isFrame(hit)) {

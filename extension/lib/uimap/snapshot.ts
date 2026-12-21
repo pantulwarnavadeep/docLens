@@ -4,7 +4,17 @@
 import { isSensitive } from '../locate';
 import { countMatches, locatorsFor, scopeOf, startPaths } from './locators';
 import { FIELD, hasOwnCursor, Namer, NATIVE, roleOf } from './names';
-import { containsDeep, frameDocument, hitDeep, isFrame, originOf, parentOf, shadowOf, styleOf } from './tree';
+import {
+  containsDeep,
+  frameDocument,
+  hitDeep,
+  isFrame,
+  isOverlay,
+  originOf,
+  parentOf,
+  shadowOf,
+  styleOf,
+} from './tree';
 import type { AppUi, Box, ElementState, Kind, UiElement, UiMap } from './types';
 
 /** More than a dense editor has; only a runaway page is cut. */
@@ -214,7 +224,7 @@ export function snapshot(
 
   const walk = (root: ParentNode, frameShown: boolean) => {
     for (const e of Array.from(root.querySelectorAll('*'))) {
-      if (e.localName === OVERLAY) continue;
+      if (isOverlay(e)) continue;
       if (isSensitive(e)) {
         omitted.sensitive++;
         continue;

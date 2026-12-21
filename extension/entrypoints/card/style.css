@@ -1,0 +1,207 @@
+/* The frame's element in the page draws the frosted glass; this page stays transparent.
+   Highlighter yellow (#ffd84a) is DocLens pointing at something: the ring on the control,
+   and the control's name where the card says it. */
+:root {
+  color-scheme: normal;
+  --ink: #f3f3f6;
+  --dim: #9a9aa6;
+  --marker: #ffd84a;
+  --marker-ink: #1a1600;
+  --danger: #ff6166;
+  --line: rgba(255, 255, 255, 0.1);
+}
+html,
+body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+.card {
+  display: grid;
+  grid-template-columns: 30px 1fr 24px;
+  gap: 2px 12px;
+  padding: 14px 12px 12px 14px;
+  color: var(--ink);
+  font: 13px/1.45 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+.card[hidden] {
+  display: none;
+}
+.icon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--marker);
+  background: rgba(255, 216, 74, 0.12);
+}
+.icon svg {
+  width: 18px;
+  height: 18px;
+}
+.warn .icon {
+  color: var(--danger);
+  background: rgba(255, 97, 102, 0.14);
+}
+.text {
+  min-width: 0;
+  padding-top: 4px;
+}
+.title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-bottom: 3px;
+}
+/* Only the sentence, when it already names the control: no title repeating it. */
+.lead .title {
+  display: none;
+}
+.lead .body {
+  font-size: 14px;
+  color: var(--ink);
+  -webkit-line-clamp: 6;
+}
+.body {
+  white-space: pre-wrap;
+  color: #d4d4dc;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* A highlighter stroke behind the control's name, slightly uneven like a real one. */
+mark {
+  color: var(--marker-ink);
+  font-weight: 600;
+  background: var(--marker);
+  border-radius: 3px 5px 4px 3px;
+  padding: 0 4px;
+  margin: 0 -1px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.warn mark {
+  background: var(--danger);
+  color: #fff;
+}
+.keys {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-bottom-width: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+.note {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #ffc773;
+}
+.warn .note {
+  color: #ff9a9d;
+}
+.note:empty,
+.body:empty {
+  display: none;
+}
+.close {
+  border: 0;
+  background: none;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+}
+.close:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.08);
+}
+.close svg {
+  width: 15px;
+  height: 15px;
+}
+.foot {
+  grid-column: 1 / 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.progress {
+  display: flex;
+  gap: 3px;
+}
+.progress i {
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.progress i.done {
+  background: var(--marker);
+}
+.count {
+  font-size: 12px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  margin-right: auto;
+}
+button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+button:focus-visible {
+  outline: 2px solid var(--marker);
+  outline-offset: 1px;
+}
+.next {
+  color: var(--marker-ink);
+  background: var(--marker);
+  padding: 5px 14px;
+}
+.next:hover:not(:disabled) {
+  background: #ffe27a;
+}
+.details {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dim);
+  font-weight: 500;
+}
+.details:hover {
+  color: var(--ink);
+}
+.glyph svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+.back[hidden],
+.next[hidden] {
+  display: none;
+}

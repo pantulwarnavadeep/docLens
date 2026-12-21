@@ -10,6 +10,8 @@ export interface AppPage {
   /** JSON with the app's `version`, on the page's own server. */
   versionUrl: string;
   ui: AppUi;
+  /** Questions the side panel offers before anything is asked. Each is in the docs. */
+  examples: string[];
 }
 
 export const APPS: AppPage[] = [
@@ -18,6 +20,7 @@ export const APPS: AppPage[] = [
     title: 'FableCut',
     ready: '#timelinePanel',
     versionUrl: '/package.json',
+    examples: ['How do I slow down a video clip?', 'How do I add a title?', 'How do I export my video?'],
     // Checked by hand against v1.24.0.
     ui: {
       userContent: [

@@ -3,7 +3,7 @@
 // again when the app redraws it.
 
 import { isRendered } from './locate';
-import type { PointResult, StartReply, Step } from './messages';
+import type { CardView, Place, PointResult, StartReply, Step } from './messages';
 import { Pointer, plain } from './pointer';
 import { destination, type Destination } from './route';
 import type { Targeter } from './target';
@@ -21,6 +21,28 @@ function extraKeys(step: Step, text: string): string | null {
   return there ? null : step.shortcut;
 }
 
+const VERBS: Record<string, [CardView['icon'], string]> = {
+  slider: ['drag', 'Drag'],
+  text_field: ['type', 'Type in'],
+  dropdown: ['click', 'Choose in'],
+  checkbox: ['click', 'Tick'],
+};
+
+/** "Click "Speed"", or "Right-click a clip": a label that is a phrase gets no quotes. */
+function named(verb: string, label: string): string {
+  return /^(a|an|the|your)\s/i.test(label) ? `${verb} ${label}` : `${verb} "${label}"`;
+}
+
+/** The first sentence of an instruction, short enough for a title. */
+function headline(text: string): string {
+  const first = text.split(/(?<=[.!?])\s/)[0] ?? text;
+  return first.length <= 70 ? first.replace(/[.]$/, '') : `${first.slice(0, 67).trimEnd()}…`;
+}
+
+function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export class StepGuide {
   private pointer: Pointer | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -28,23 +50,39 @@ export class StepGuide {
   /** Finds what the server matched. Null: only the registry is used. */
   targeter: Targeter | null = null;
 
+  /** Which step of how many is shown, for the card. */
+  private place: Place | null = null;
+
   /** Show a step. `lead` is what to do before it, when the cursor skipped ahead. */
-  show(step: Step, lead: string[] = []): PointResult {
+  show(step: Step, lead: string[] = [], place: Place | null = null): PointResult {
+    this.place = place;
     return this.present(step, lead, destination(step, this.targeter));
   }
 
   /** Start at the first step with something to point at, or else at the first step. */
   start(steps: Step[]): StartReply {
+    const total = steps.length;
     for (const [index, step] of steps.entries()) {
       const to = destination(step, this.targeter);
       if (to.status === 'found' || to.status === 'opener') {
         const lead = steps.slice(0, index).map((s) => plain(s.instruction));
+        this.place = { index, total };
         return { index, result: this.present(step, lead, to) };
       }
     }
     const first = steps[0];
     if (!first) return { index: 0, result: { status: 'text_only', reason: 'no steps' } };
-    return { index: 0, result: this.show(first) };
+    return { index: 0, result: this.show(first, [], { index: 0, total }) };
+  }
+
+  /** What the card shows now, for a card frame that has just loaded. */
+  get view(): CardView | null {
+    return this.pointer?.attached ? this.pointer.view : null;
+  }
+
+  /** The card frame measured its content. */
+  fit(height: number): void {
+    this.pointer?.fit(height);
   }
 
   clear(): void {
@@ -77,6 +115,32 @@ export class StepGuide {
 
   private onOpener = false;
 
+  /** The card for a step, with the parts every kind of step shares. */
+  private card(
+    step: Step,
+    icon: CardView['icon'],
+    title: string,
+    body: string,
+    keys: string | null = null,
+    mark: string | null = null,
+  ): CardView {
+    const notes = [
+      step.origin === 'page' ? 'Found on the page, not in the docs: check it is the right one.' : null,
+      step.destructive ? 'Changes or removes work. DocLens only points; it never clicks.' : null,
+    ].filter(Boolean);
+    return {
+      icon: step.destructive ? 'warn' : icon,
+      title,
+      body,
+      keys,
+      mark,
+      index: this.place?.index ?? null,
+      total: this.place?.total ?? null,
+      danger: step.destructive,
+      note: notes.join(' ') || null,
+    };
+  }
+
   private draw(step: Step, lead: string[], to: Destination): PointResult {
     if (!this.pointer?.attached) this.pointer = new Pointer();
     const pointer = this.pointer;
@@ -86,8 +150,11 @@ export class StepGuide {
     this.onOpener = to.status === 'opener';
     switch (to.status) {
       case 'found': {
-        const note = to.disabled ? '\n(It is greyed out now: something else has to be done first.)' : '';
-        const drawn = pointer.pointAt(to.element, text + note, step.destructive, extraKeys(step, own));
+        const note = to.disabled ? '\nIt is greyed out now: something else has to be done first.' : '';
+        const [icon, verb] = VERBS[step.element_type ?? ''] ?? ['click', 'Click'];
+        const title = step.label ? named(verb, step.label) : headline(own);
+        const view = this.card(step, icon, title, text + note, extraKeys(step, own), step.label);
+        const drawn = pointer.pointAt(to.element, view);
         const box = to.element.getBoundingClientRect();
         return {
           status: 'pointed',
@@ -101,19 +168,25 @@ export class StepGuide {
         };
       }
       case 'opener': {
-        const first = `First, ${to.action} ${to.label}.`;
-        const drawn = pointer.pointAt(to.element, `${first}\nThen: ${text}`, false);
+        const title = `First, ${named(to.action, to.label).replace(/^./, (c) => c.toLowerCase())}`;
+        const icon = to.action === 'right-click' ? 'right-click' : 'click';
+        const view = { ...this.card(step, icon, title, `Then: ${text}`, null, to.label), danger: false };
+        const drawn = pointer.pointAt(to.element, view);
         return { status: 'opener', label: to.label, action: to.action, selector: to.selector, drawn };
       }
       case 'keys':
-        pointer.showKeys(to.keys, text);
+        pointer.showCard(this.card(step, 'keys', `Press ${to.keys}`, text, to.keys));
         return to;
       case 'text_only':
-        pointer.showText(text);
+        pointer.showCard(this.card(step, 'info', headline(own), text));
         return to;
       case 'not_found': {
-        const how = step.menu_path ? `\n${step.menu_path.join(' > ')}` : '';
-        pointer.showText(to.needed ? `${to.reason}.\nThen: ${text}` : text + how);
+        if (to.needed) {
+          pointer.showCard(this.card(step, 'info', capital(to.reason), `Then: ${text}`));
+        } else {
+          const how = step.menu_path ? `\nWhere: ${step.menu_path.join(' > ')}` : '';
+          pointer.showCard(this.card(step, 'info', headline(own), `Not on screen right now.\n${text}${how}`));
+        }
         return { status: 'not_found', reason: to.reason };
       }
     }

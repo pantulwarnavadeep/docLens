@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Ask DocLens</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <form class="bar" role="search" autocomplete="off">
+      <span class="logo"></span>
+      <input name="q" maxlength="500" aria-label="Ask DocLens" placeholder="Ask how to do something…" />
+      <kbd class="enter" hidden>Enter</kbd>
+      <button class="panel" type="button" title="Open the side panel" aria-label="Open the side panel"></button>
+      <button class="close" type="button" title="Close (Esc)" aria-label="Close"></button>
+      <span class="sweep" hidden></span>
+    </form>
+    <div class="status" role="status" aria-live="polite" hidden>
+      <span class="said"></span>
+      <button class="details" type="button" hidden><span class="glyph"></span>Open in side panel</button>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

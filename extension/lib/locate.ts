@@ -6,6 +6,7 @@
 // fields are never targeted.
 
 import type { Step } from './messages';
+import { pageAt } from './uimap/tree';
 
 export type Located =
   | {
@@ -74,7 +75,7 @@ export function isOnTop(element: Element, doc: Document = document): boolean {
   const x = rect.left + rect.width / 2;
   const y = rect.top + rect.height / 2;
   if (x < 0 || y < 0 || x >= view.innerWidth || y >= view.innerHeight) return false;
-  const hit = doc.elementFromPoint(x, y);
+  const hit = pageAt(doc, x, y);
   if (!hit) return false;
   if (hit === element || element.contains(hit)) return true;
   // An element that ignores the mouse is never hit itself; its parent is.

@@ -1,43 +1,72 @@
 // The fake cursor: an overlay drawn over the page, never part of it.
 //
-// It lives in a closed shadow root, ignores the mouse (pointer-events: none), and
-// shows text only through textContent, so model output can never become HTML in
-// the page. While pointing it follows the target every frame, so scrolling,
-// resizing and layout changes keep it on the control.
+// It lives in a closed shadow root. The ring and the arrow ignore the mouse
+// (pointer-events: none). What the step says is shown in a card under the control: an
+// extension page in a frame (entrypoints/card), so the page's own scripts get none of its
+// clicks or keys, and model text is only ever set as text. While pointing, the overlay
+// follows the target every frame, so scrolling, resizing and layout changes keep it on the
+// control.
 
-import type { Drawn } from './messages';
+import type { CardEvent, CardView, Drawn } from './messages';
 import { originOf } from './uimap/tree';
 
+// Highlighter yellow means "DocLens is pointing here". It is the complement of FableCut's
+// violet, so the ring is never taken for the app's own selected or focused state.
 const STYLE = `
 :host { all: initial; }
-.layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647;
-  font: 13px/1.4 system-ui, sans-serif; }
-.ring { position: fixed; border: 2px solid #2563eb; border-radius: 6px;
-  box-shadow: 0 0 0 4px rgba(37, 99, 235, .25); transition: all .25s ease; display: none; }
-.ring.danger { border-color: #dc2626; box-shadow: 0 0 0 4px rgba(220, 38, 38, .25); }
+.layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647; }
+.ring { position: fixed; border: 2px solid #ffd84a; border-radius: 8px; display: none;
+  box-shadow: 0 0 0 4px rgba(255, 216, 74, .2), 0 0 22px rgba(255, 216, 74, .3);
+  transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease; }
+.ring.danger { border-color: #ff6166;
+  box-shadow: 0 0 0 4px rgba(255, 97, 102, .22), 0 0 22px rgba(255, 97, 102, .3); }
+/* One pulse when the ring lands on a new control, to catch the eye; never again after. */
+.ring.arrive::after { content: ''; position: absolute; inset: -2px; border-radius: inherit;
+  border: 2px solid currentColor; color: #ffd84a; animation: arrive .7s ease-out 1 forwards; }
+.ring.danger.arrive::after { color: #ff6166; }
+@keyframes arrive { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.35); } }
 .cursor { position: fixed; width: 22px; height: 22px; transition: left .45s ease, top .45s ease;
-  display: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
-.bubble { position: fixed; max-width: 320px; padding: 8px 10px; border-radius: 8px;
-  background: #111827; color: #f9fafb; display: none; white-space: pre-wrap; }
-.bubble.top { left: 50%; top: 16px; transform: translateX(-50%); }
-.keys { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px;
-  background: #f9fafb; color: #111827; font-weight: 600; }
+  display: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .55)); }
+/* The card jumps, never slides: on its way it would sit over what the user clicks next. */
+.card { position: fixed; width: 340px; height: 120px; border: 0; display: none;
+  pointer-events: auto; border-radius: 14px; color-scheme: normal;
+  background: rgba(24, 24, 31, .62); backdrop-filter: blur(14px) saturate(1.6);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .09); }
+.card.top { left: 50% !important; top: 16px !important; transform: translateX(-50%); }
+/* The card's point, towards the control. */
+.notch { position: fixed; width: 18px; height: 9px; display: none;
+  background: rgba(24, 24, 31, .62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.notch.up { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+@media (prefers-reduced-motion: reduce) {
+  .ring, .cursor { transition: none; }
+  .ring.arrive::after { animation: none; }
+}
 `;
 
 const ARROW =
   '<svg viewBox="0 0 22 22" width="22" height="22"><path d="M3 2 L3 18 L7.5 13.5 L10.5 20 ' +
-  'L13 19 L10 12.5 L16.5 12.5 Z" fill="#2563eb" stroke="#fff" stroke-width="1.5"/></svg>';
+  'L13 19 L10 12.5 L16.5 12.5 Z" fill="#ffd84a" stroke="#1a1600" stroke-width="1.4" stroke-linejoin="round"/></svg>';
 
 /** The arrow's tip inside its 22x22 box (the path starts at 3,2). */
 const TIP = { x: 3, y: 2 };
+/** Where on the control the tip goes, as a share of its width and height. */
+const TIP_AT = { x: 0.7, y: 0.72 };
+const CARD_WIDTH = 340;
+const GAP = 12;
 
 export class Pointer {
   private host: HTMLElement;
   private ring: HTMLDivElement;
   private cursor: HTMLDivElement;
-  private bubble: HTMLDivElement;
+  private card: HTMLIFrameElement;
+  private notch: HTMLDivElement;
   private target: Element | null = null;
   private frame = 0;
+  private height = 120;
+  /** What the card shows now; the card frame asks for it when it has loaded. */
+  view: CardView | null = null;
 
   constructor(private doc: Document = document) {
     this.host = doc.createElement('doclens-guide');
@@ -51,9 +80,14 @@ export class Pointer {
     this.cursor = doc.createElement('div');
     this.cursor.className = 'cursor';
     this.cursor.innerHTML = ARROW; // a constant, never model text
-    this.bubble = doc.createElement('div');
-    this.bubble.className = 'bubble';
-    layer.append(this.ring, this.cursor, this.bubble);
+    this.card = doc.createElement('iframe');
+    this.card.className = 'card';
+    this.card.title = 'DocLens step';
+    this.card.setAttribute('allowtransparency', 'true');
+    this.card.src = browser.runtime.getURL('/card.html');
+    this.notch = doc.createElement('div');
+    this.notch.className = 'notch';
+    layer.append(this.ring, this.cursor, this.notch, this.card);
     root.append(style, layer);
     doc.documentElement.append(this.host);
     // Start in the middle, so the first move is seen as a move.
@@ -62,16 +96,22 @@ export class Pointer {
     this.cursor.style.top = `${view.innerHeight / 2}px`;
   }
 
-  /** Move the cursor to the element and keep it there. Returns what was drawn. */
-  pointAt(element: Element, text: string, danger: boolean, keys: string | null = null): Drawn {
+  /** Move the cursor to the element and keep it there, with the card under it. */
+  pointAt(element: Element, view: CardView): Drawn {
+    const moved = element !== this.target;
     this.stopFollowing();
     this.target = element;
-    this.ring.classList.toggle('danger', danger);
+    if (moved) {
+      this.ring.classList.remove('arrive');
+      void this.ring.offsetWidth; // restart the pulse
+      this.ring.classList.add('arrive');
+    }
+    this.ring.classList.toggle('danger', view.danger);
     this.ring.style.display = 'block';
     this.cursor.style.display = 'block';
     void this.cursor.getBoundingClientRect(); // lay out the start position, so the move animates
-    this.bubble.classList.remove('top');
-    this.setText(text, keys);
+    this.card.classList.remove('top');
+    this.show(view);
     this.follow();
     return this.drawn();
   }
@@ -92,41 +132,39 @@ export class Pointer {
     };
   }
 
-  /** No control to point at: show the keys to press at the top of the page. */
-  showKeys(keys: string, text: string): void {
+  /** No control to point at: the card alone, at the top of the page. */
+  showCard(view: CardView): void {
     this.stopFollowing();
     this.ring.style.display = 'none';
     this.cursor.style.display = 'none';
-    // Drop the position left by an earlier pointed step, so the class puts it at the top.
-    this.bubble.style.left = '';
-    this.bubble.style.top = '';
-    this.bubble.classList.add('top');
-    this.setText(text, keys);
+    this.notch.style.display = 'none';
+    this.card.style.left = '';
+    this.card.style.top = '';
+    this.card.classList.add('top');
+    this.show(view);
   }
 
-  /** Text only, at the top of the page. */
-  showText(text: string): void {
-    this.showKeys('', text);
+  /** How tall the card's content is, as the card frame measured it. */
+  fit(height: number): void {
+    this.height = Math.max(48, Math.min(320, Math.ceil(height)));
+    this.card.style.height = `${this.height}px`;
   }
 
   clear(): void {
     this.stopFollowing();
     this.host.remove();
+    this.view = null;
+    tell(null);
   }
 
   get attached(): boolean {
     return this.host.isConnected;
   }
 
-  private setText(text: string, keys: string | null): void {
-    this.bubble.replaceChildren(this.doc.createTextNode(text));
-    if (keys) {
-      const badge = this.doc.createElement('span');
-      badge.className = 'keys';
-      badge.textContent = keys;
-      this.bubble.append(badge);
-    }
-    this.bubble.style.display = text || keys ? 'block' : 'none';
+  private show(view: CardView): void {
+    this.view = view;
+    this.card.style.display = 'block';
+    tell(view);
   }
 
   private follow(): void {
@@ -136,6 +174,7 @@ export class Pointer {
       if (!target || !target.isConnected) {
         this.ring.style.display = 'none';
         this.cursor.style.display = 'none';
+        this.notch.style.display = 'none';
         return;
       }
       const box = target.getBoundingClientRect();
@@ -148,15 +187,25 @@ export class Pointer {
         width: `${r.width + 2 * pad}px`,
         height: `${r.height + 2 * pad}px`,
       });
-      // The arrow's tip sits at the middle of the control.
+      // The arrow's tip is on the control's lower right, so the arrow hangs below its label
+      // instead of covering it.
       Object.assign(this.cursor.style, {
-        left: `${r.left + r.width / 2 - TIP.x}px`,
-        top: `${r.top + r.height / 2 - TIP.y}px`,
+        left: `${r.left + r.width * TIP_AT.x - TIP.x}px`,
+        top: `${r.top + r.height * TIP_AT.y - TIP.y}px`,
       });
-      const below = r.bottom + 10 + 60 < view.innerHeight;
-      Object.assign(this.bubble.style, {
-        left: `${Math.max(8, Math.min(r.left, view.innerWidth - 330))}px`,
-        top: below ? `${r.bottom + 10}px` : `${Math.max(8, r.top - 70)}px`,
+      // Under the control, or above it when there is no room; never off screen.
+      const below = r.bottom + GAP + this.height < view.innerHeight;
+      const top = below ? r.bottom + GAP : Math.max(8, r.top - GAP - this.height);
+      const middle = r.left + r.width / 2;
+      const left = Math.max(8, Math.min(middle - 32, view.innerWidth - CARD_WIDTH - 8));
+      Object.assign(this.card.style, { left: `${left}px`, top: `${top}px` });
+      // The point stays on the card's edge, under the control's middle where it can.
+      const x = Math.max(left + 14, Math.min(middle, left + CARD_WIDTH - 14)) - 9;
+      this.notch.classList.toggle('up', !below);
+      Object.assign(this.notch.style, {
+        display: 'block',
+        left: `${x}px`,
+        top: `${below ? top - 9 : top + this.height}px`,
       });
       this.frame = view.requestAnimationFrame(tick);
     };
@@ -170,7 +219,12 @@ export class Pointer {
   }
 }
 
-/** Instruction text for the bubble: no markdown stars, no [n] citation markers. */
+/** To the card frame of this tab. Other tabs' frames ignore it: they check the sender. */
+function tell(view: CardView | null): void {
+  void browser.runtime.sendMessage({ kind: 'doclens:card', view } satisfies CardEvent).catch(() => undefined);
+}
+
+/** Instruction text for the card: no markdown stars, no [n] citation markers. */
 export function plain(text: string): string {
   return text
     .replace(/\*\*(.+?)\*\*/g, '$1')

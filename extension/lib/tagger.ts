@@ -159,7 +159,18 @@ export class Tagger {
     const drawn = drawnFor(element);
     if (distance(found) > 0) drawn.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
     this.pointer = new Pointer();
-    return { ok: true, drawn: this.pointer.pointAt(drawn, [tag.label, tag.notes].filter(Boolean).join('\n'), false) };
+    const view = {
+      icon: 'info' as const,
+      title: tag.label,
+      body: tag.notes,
+      keys: null,
+      mark: tag.label,
+      index: null,
+      total: null,
+      danger: false,
+      note: 'Your tag',
+    };
+    return { ok: true, drawn: this.pointer.pointAt(drawn, view) };
   }
 
   hide(): void {

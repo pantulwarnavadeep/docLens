@@ -105,6 +105,26 @@ extension draws over the page.
 Run `doclens explore` once as well (see below). Without it, Guide mode knows only the
 controls the docs list, and can show the way to fewer of them.
 
+### Ask from the page (Alt+Shift+H)
+
+In FableCut, press **Alt+Shift+H**. A bar opens at the top of the page; type how you would
+ask and press Enter. The bar closes, the cursor moves to the first control, and a card
+under it says what to do there, with the control's name highlighted, **Step 1 of 3**,
+**Back** and **Next** (**Done** on the last step). **Details** opens the side panel with the
+whole answer and its sources; **✕** ends the guide. If the answer has nothing to point at,
+the bar shows it instead. Esc closes the bar and gives
+FableCut the keyboard back.
+
+What you type in the bar and click in the card never reaches FableCut, so its shortcuts
+do not fire. The bar, the card and the side panel show the same conversation.
+
+To use another key, open `chrome://extensions/shortcuts` (Edge:
+`edge://extensions/shortcuts`). Chrome allows shortcuts with Ctrl or Alt, not both, and
+none with the Windows key. On pages that are not on localhost the key opens the side panel.
+
+The cursor and card are drawn only in your own browser; nobody else working on the project
+sees them. If you share or record this tab's screen, they are in the picture.
+
 When you ask, the extension tells the local server which controls can be used right now.
 Cloud AI models do not see that list, nor your tags, unless you turn on **Let cloud AI
 models see which controls are on the page, and my tags** in Settings. It is off by default.
