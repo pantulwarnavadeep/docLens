@@ -190,6 +190,26 @@ uv run doclens explore fablecut --add <recording.json>
 While recording, your clicks work as always, so use a project you do not mind changing.
 Only clicks are recorded, never what you type.
 
+To check that questions are understood however they are put, record tasks in your own
+words: type how you would ask for one (one way per line) in the box under **Teach it the
+way around**, press **Record a task**, do it in FableCut, then **Finish task**. Every click
+of a task is kept in order. Export, add the file to the graph as above, then:
+
+```sh
+uv run --extra ml doclens wording-eval fablecut --recording <recording.json>
+```
+
+It reports, for each way of asking, whether the control of the task's last click is among
+those the model may pick from, and whether the question clears the "not in the docs" bar.
+The ways of asking stay in the exported file on this machine.
+
+## Questions in your own words
+
+Before searching, a small model call puts the question in the docs' words ("portrait for
+TikTok" becomes "vertical 9:16 canvas"); the search uses both. It uses the `rewrite` chain
+in `models.toml`, the smaller free model first. Only the question is sent, as for answers.
+If no model answers, the question is searched as asked. `--no-rewrite` turns it off.
+
 ## Checks
 
 CI runs these in `backend/`:

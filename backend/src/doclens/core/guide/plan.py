@@ -26,7 +26,7 @@ not in the docs.
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -36,6 +36,7 @@ from doclens.core.answer.engine import (
     AnswerEngine,
     ChatBackend,
     RetrieverLike,
+    asked,
     check_answer,
     excerpts,
     parse_failure,
@@ -51,6 +52,9 @@ from doclens.core.retrieval.index import SearchFilter
 from doclens.core.retrieval.retriever import RankedChunk
 from doclens.core.schemas import ElementType, UIEntry
 from doclens.core.uigraph.model import Control
+
+if TYPE_CHECKING:
+    from doclens.core.answer.rewrite import Rewrite
 
 NONE = "none"
 MAX_STEPS = 8
@@ -219,27 +223,36 @@ class GuideEngine(AnswerEngine):
         where: SearchFilter | None = None,
         page: Page | None = None,
     ) -> Guide:
-        ranked = self.retriever.retrieve(app, question, self.candidates, self.top_k, where)
-        return self.guide_from(question, ranked, page)
+        ranked, rewrite = self.search(app, question, where)
+        return self.guide_from(question, ranked, page, rewrite)
 
     def choose(
-        self, question: str, ranked: Sequence[RankedChunk], page: Page | None = None
+        self,
+        question: str,
+        ranked: Sequence[RankedChunk],
+        page: Page | None = None,
+        rewrite: "Rewrite | None" = None,
     ) -> tuple[list[UIEntry], dict[str, str]]:
-        """The controls the model may pick from, best first, and notes on them.
+        """The controls the model may pick from, best first, and notes on them. A rewrite's
+        goal counts beside the question, for words and for meaning.
 
         Without the user's consent nothing here depends on the page, so a prompt does not
         give away what is on it.
         """
         seen = page if page and (page.share or self.private) else None
         extra = self._only_on_page(seen) if seen else []
+        near = self.catalog.nearness(question)
+        if rewrite is not None:
+            other = self.catalog.nearness(rewrite.goal)
+            near = {i: max(v, other.get(i, v)) for i, v in near.items()}
         chosen = candidates(
             [*self.entries, *extra],
-            question,
+            f"{question} {rewrite.goal}" if rewrite else question,
             (r.chunk.text for r in ranked),
             self.defaults,
             self.limit,
             self.targets.hints.opener,
-            self.catalog.nearness(question),
+            near,
         )
         return chosen, self._notes(chosen, seen) if seen else {}
 
@@ -296,7 +309,11 @@ class GuideEngine(AnswerEngine):
             steps[n].match = tagged(self.catalog, tag, page)
 
     def guide_from(
-        self, question: str, ranked: list[RankedChunk], page: Page | None = None
+        self,
+        question: str,
+        ranked: list[RankedChunk],
+        page: Page | None = None,
+        rewrite: "Rewrite | None" = None,
     ) -> Guide:
         best = ranked[0].rerank_score if ranked else 0.0
         if best < self.min_score:
@@ -306,15 +323,16 @@ class GuideEngine(AnswerEngine):
                 "The documentation does not cover this.",
                 ranked,
                 reason=f"best excerpt score {best:.3f} is below {self.min_score}",
+                rewrite=rewrite,
             )
-        chosen, notes = self.choose(question, ranked, page)
+        chosen, notes = self.choose(question, ranked, page, rewrite)
         by_id = {entry.ui_id: entry for entry in chosen}
         system = SYSTEM.format(app=self.app_title) + "\n" + GUIDE_RULES
         user = (
             f"Excerpts:\n\n{excerpts(ranked)}\n\n"
             f"Controls (id | label | type | area | details):\n"
             f"{controls_list(chosen, self.defaults, notes)}\n\n"
-            f"Question: {question}"
+            f"{asked(question, rewrite)}"
         )
         messages = [ChatMessage("system", system), ChatMessage("user", user)]
         schema = guide_schema(list(by_id))
@@ -322,6 +340,7 @@ class GuideEngine(AnswerEngine):
             messages, schema, lambda raw: self._check_guide(question, ranked, by_id, raw)
         )
         guide.candidates = list(by_id)
+        guide.rewrite = rewrite
         self.fallback(question, guide, page)
         if page:
             self.place(question, guide.steps, page)

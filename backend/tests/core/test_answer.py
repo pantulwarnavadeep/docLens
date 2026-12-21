@@ -42,7 +42,7 @@ class FakeRetriever:
     def __init__(self, items):
         self.items = items
 
-    def retrieve(self, app, query, candidates=30, top_k=6, where=None):
+    def retrieve(self, app, query, candidates=30, top_k=6, where=None, also=()):
         return self.items[:top_k]
 
 

@@ -1,5 +1,9 @@
 // Guided exploring: while the user clicks around, note which click led from which screen to
 // which. Clicks and right-clicks only; nothing typed is kept. The app works as always.
+//
+// A task, recorded with the user's own words for it, keeps every click in order, also those
+// that open nothing (dragging a slider): the words and the controls they lead to are a test
+// of whether questions are understood however they are put.
 
 import type { RecordStatus } from './messages';
 import type { LiveMap } from './uimap/live';
@@ -14,7 +18,15 @@ export interface RecordedStep {
   control: string;
 }
 
-/** What an export holds. `doclens explore --add` reads it. */
+export interface RecordedTask {
+  /** The user's ways of asking for it, the first being the main one. */
+  asked: string[];
+  /** Every click, in order. */
+  steps: RecordedStep[];
+}
+
+/** What an export holds. `doclens explore --add` reads the way around; `doclens
+ * wording-eval --recording` reads the tasks. */
 export interface Recording {
   doclens: 'recording';
   format: 1;
@@ -23,6 +35,7 @@ export interface Recording {
   controls: Record<string, Saved>;
   screens: Record<string, string[]>;
   steps: RecordedStep[];
+  tasks?: RecordedTask[];
 }
 
 const KEY = 'recording';
@@ -30,6 +43,16 @@ const KEY = 'recording';
 const MAX_SCREENS = 150;
 const SETTLE_MS = 250;
 const MAX_LOOKS = 8;
+const MAX_TASKS = 200;
+const MAX_WAYS = 10;
+const MAX_ASKED = 300;
+const MAX_TASK_STEPS = 30;
+
+/** The ways of asking the user typed, one a line; blank lines and repeats dropped. */
+export function waysOfAsking(text: string): string[] {
+  const ways = text.split('\n').map((line) => line.trim().slice(0, MAX_ASKED)).filter(Boolean);
+  return [...new Set(ways)].slice(0, MAX_WAYS);
+}
 
 export async function loadRecording(app: string, version: string): Promise<Recording> {
   const stored = (await browser.storage.local.get(KEY))[KEY] as Recording | undefined;
@@ -50,6 +73,8 @@ export class Recorder {
   private pressed: Pressed | null = null;
   private waiting: ReturnType<typeof setTimeout> | undefined;
   private saving: Promise<unknown> = Promise.resolve();
+  /** The task being recorded, if any. */
+  private readonly task: RecordedTask | null;
 
   constructor(
     private readonly live: LiveMap,
@@ -57,7 +82,9 @@ export class Recorder {
     /** True while the clicks are not meant for the app. */
     private readonly paused: () => boolean,
     private readonly changed: (status: RecordStatus) => void,
+    asked: string[] = [],
   ) {
+    this.task = asked.length > 0 ? { asked, steps: [] } : null;
     const how = { capture: true, passive: true, signal: this.ends.signal };
     window.addEventListener('pointerdown', (e) => this.press(e), how);
     window.addEventListener('click', (e) => this.release(e, 'click'), how);
@@ -65,14 +92,19 @@ export class Recorder {
   }
 
   get status(): RecordStatus {
-    return { on: !this.ends.signal.aborted, steps: this.data.steps.length, screens: Object.keys(this.data.screens).length };
+    return { ...statusOf(this.data), on: !this.ends.signal.aborted, task: this.task !== null };
   }
 
-  /** Stop, once the last click is noted. */
+  /** Stop, once the last click is noted. A task with clicks is kept. */
   async stop(): Promise<void> {
     this.ends.abort();
     clearTimeout(this.waiting);
     await this.saving;
+    if (this.task && this.task.steps.length > 0) {
+      const tasks = (this.data.tasks ??= []);
+      if (tasks.length < MAX_TASKS) tasks.push(this.task);
+      await this.save();
+    }
   }
 
   /** Before the app reacts: where the user is, and on what they press. */
@@ -116,13 +148,26 @@ export class Recorder {
 
   private add(step: RecordedStep): void {
     const same = (s: RecordedStep) => s.from === step.from && s.control === step.control && s.action === step.action;
-    if (step.from !== step.to && this.data.controls[step.control] && !this.data.steps.some(same)) {
+    const known = this.data.controls[step.control] !== undefined;
+    if (step.from !== step.to && known && !this.data.steps.some(same)) {
       this.data.steps.push(step);
     }
+    const last = this.task?.steps.at(-1);
+    const again = last && last.control === step.control && last.action === step.action;
+    if (this.task && known && !again && this.task.steps.length < MAX_TASK_STEPS) this.task.steps.push(step);
     if (Object.keys(this.data.screens).length >= MAX_SCREENS) this.ends.abort();
+    void this.save().then(() => this.changed(this.status));
+  }
+
+  private save(): Promise<unknown> {
     this.saving = this.saving
       .then(() => browser.storage.local.set({ [KEY]: this.data }))
       .catch((error: unknown) => console.warn('DocLens: could not keep the recording', error));
-    void this.saving.then(() => this.changed(this.status));
+    return this.saving;
   }
+}
+
+export function statusOf(data: Recording): Omit<RecordStatus, 'on' | 'task'> {
+  const tasks = (data.tasks ?? []).map((t) => `${t.asked[0]} (${t.steps.length} ${t.steps.length === 1 ? 'click' : 'clicks'})`);
+  return { steps: data.steps.length, screens: Object.keys(data.screens).length, tasks };
 }

@@ -176,6 +176,16 @@ shares it, or when every model runs on this computer.
 `core/evals/match.py` and `match_live.py` follow the cursor for 40 documented tasks and
 grade where it ends up.
 
+### Questions in the user's words
+
+`core/answer/rewrite.py` asks a small model for the question's goal in the docs' words and
+up to three search queries. `Retriever.retrieve(also=...)` searches with each, fuses the
+lists by reciprocal rank and keeps the better reranker score of the question and the goal,
+so the question's own search is never lost. The goal also counts when ranking controls, and
+the prompt shows it beside the question. `core/evals/wording.py` measures, without writing
+answers, whether each way of asking finds the right control and clears the bar; the ways
+come from `evals/<app>/wording.toml` and from tasks recorded in the DevTools panel.
+
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
 
 ## Code layout

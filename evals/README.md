@@ -14,6 +14,11 @@
 - `fablecut/match.toml`: 40 tasks for matching documented steps with the page, 21 of them
   about controls that are not on screen. Run with `doclens match-eval fablecut --repo
   <FableCut clone>`; `--oracle`, `--plans`, `--resume` and `--model` work as below.
+- `fablecut/wording.toml`: the covered match tasks in everyday and in short words. Run with
+  `doclens wording-eval fablecut` (add `--recording <file>` for tasks recorded in your own
+  words, `--no-rewrite` to search with the question alone). No answers are written; with
+  the rewrite on, each question costs one short call. The file was written by the
+  developer after seeing the tasks, so it is a probe; recordings are the fair test.
 - `reports/`: Markdown reports, metrics and per-case grades only. Full answers,
   guide plans and screenshots are written to `data/evals/` and stay on this machine.
 

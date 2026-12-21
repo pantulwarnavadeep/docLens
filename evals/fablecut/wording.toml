@@ -1,0 +1,190 @@
+# Other ways of asking for the match tasks (match.toml), for `doclens wording-eval`.
+#
+# everyday: the goal in plain words, without the docs' terms. short: a few words.
+# Written by the developer after seeing the tasks and before the question rewriting step
+# was built; it is a probe, not a fair test. Recordings of the user's own words are that.
+
+[[task]]
+id = "audio-hold"
+everyday = "when I stop the video I still want to hear the audio where it's parked"
+short = "hear audio while paused"
+
+[[task]]
+id = "limit-playback"
+everyday = "i only want it to play the bit i marked, not the whole thing"
+short = "loop just my selection"
+
+[[task]]
+id = "compact-tracks"
+everyday = "the rows at the bottom are too tall, can I squash them and hide the little pictures"
+short = "smaller tracks"
+
+[[task]]
+id = "vertical-canvas"
+everyday = "I want my video to be portrait for TikTok"
+short = "make it vertical"
+
+[[task]]
+id = "project-fps"
+everyday = "my video should be 60 frames a second, where do I change that"
+short = "change fps"
+
+[[task]]
+id = "extract-range"
+everyday = "cut out the section I selected and pull everything after it back"
+short = "delete selection and close gap"
+
+[[task]]
+id = "rolling-edit"
+everyday = "shift the point where one shot changes to the next without changing the total length"
+short = "move an edit point"
+
+[[task]]
+id = "slide-clip"
+everyday = "drag a shot earlier and have the shots around it get shorter or longer to fit"
+short = "slide edit"
+
+[[task]]
+id = "snap-targets"
+everyday = "clips keep sticking to markers, I want to pick what they stick to"
+short = "snapping settings"
+
+[[task]]
+id = "bin-search"
+everyday = "find all my 4K clips in the media list"
+short = "filter media by resolution"
+
+[[task]]
+id = "list-view"
+everyday = "show my imported files as a table instead of thumbnails"
+short = "list view for media"
+
+[[task]]
+id = "untarget-track"
+everyday = "I don't want cuts to affect the music track but I still want to edit it"
+short = "exclude a track from edits"
+
+[[task]]
+id = "timecode"
+everyday = "go straight to 1 minute 20 seconds"
+short = "go to a time"
+
+[[task]]
+id = "rotate-title"
+everyday = "tilt my text by exactly 15 degrees"
+short = "rotate text"
+
+[[task]]
+id = "second-timeline"
+everyday = "I need another separate edit in the same project"
+short = "new sequence"
+
+[[task]]
+id = "sound-effects"
+everyday = "I need a whoosh sound"
+short = "sfx"
+
+[[task]]
+id = "star-shape"
+everyday = "draw a star on top of my video"
+short = "add a shape"
+
+[[task]]
+id = "lower-thirds"
+everyday = "those name tags that show up at the bottom of the screen, are there templates"
+short = "lower third templates"
+
+[[task]]
+id = "slow-clip"
+everyday = "my video plays too fast, I want slow motion"
+short = "slow motion"
+
+[[task]]
+id = "half-transparent"
+everyday = "I want to see through my photo a bit"
+short = "fade an image"
+
+[[task]]
+id = "title-words"
+everyday = "fix a typo in my text on screen"
+short = "edit text"
+
+[[task]]
+id = "export-loudness"
+everyday = "make my exported video as loud as youtube wants"
+short = "normalize export loudness"
+
+[[task]]
+id = "copyright-note"
+everyday = "add my name as the copyright owner in the video file info"
+short = "export metadata"
+
+[[task]]
+id = "mov-file"
+everyday = "I need a QuickTime file not mp4"
+short = "export as mov"
+
+[[task]]
+id = "batch-output"
+everyday = "export the same thing in another format at the same time"
+short = "add output"
+
+[[task]]
+id = "save-preset"
+everyday = "I use the same export settings every time, can I save them"
+short = "save export settings"
+
+[[task]]
+id = "archived-projects"
+everyday = "I hid an old project and now can't find it"
+short = "archived projects"
+
+[[task]]
+id = "tablet-layout"
+everyday = "I'm on an iPad and the screen is cramped"
+short = "tablet mode"
+
+[[task]]
+id = "find-pauses"
+everyday = "put a marker wherever nobody is talking"
+short = "detect silence"
+
+[[task]]
+id = "split-off-sound"
+everyday = "I want to move the audio away from the picture"
+short = "detach audio"
+
+[[task]]
+id = "tag-media"
+everyday = "label my clips so I can find them later"
+short = "tag a file"
+
+[[task]]
+id = "bin-folder"
+everyday = "organise my imported files into groups"
+short = "new folder"
+
+[[task]]
+id = "best-moments"
+everyday = "I have an hour of footage, make me a 1 minute highlight"
+short = "auto highlights"
+
+[[task]]
+id = "submix-bus"
+everyday = "control the volume of all my dialogue tracks with one slider"
+short = "audio bus"
+
+[[task]]
+id = "look-up-shortcut"
+everyday = "what's the key to do a split, I want to look it up"
+short = "find a shortcut"
+
+[[task]]
+id = "drag-marker"
+everyday = "the marker is in the wrong place, I want to drag it"
+short = "move marker"
+
+[[task]]
+id = "resize-on-preview"
+everyday = "make the picture bigger by dragging its corner in the viewer"
+short = "resize on the preview"

@@ -1,6 +1,7 @@
 """Answers a question from the retrieved doc excerpts, with numbered citations.
 
 Order of work:
+0. With a rewriter, put the question in the docs' words too (`rewrite.py`).
 1. Retrieve the top excerpts. If the best raw reranker score is below the
    threshold, answer "not in the docs" without calling a model.
 2. Ask the chat model for JSON: answerable, answer text (UI names and keys in
@@ -16,7 +17,7 @@ Only the question and public doc text go to the model.
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Literal, Protocol, TypeVar
+from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -26,6 +27,9 @@ from doclens.core.llm.jsontext import NotJson, parse_object
 from doclens.core.llm.router import AllModelsFailed, Attempt, RoutedResult
 from doclens.core.retrieval.index import SearchFilter
 from doclens.core.retrieval.retriever import CANDIDATES, RankedChunk
+
+if TYPE_CHECKING:
+    from doclens.core.answer.rewrite import Rewrite
 
 MIN_SCORE = 0.02
 """Below this best reranker score the docs are taken not to cover the question. D4 evals tune it."""
@@ -92,7 +96,12 @@ class RetrieverLike(Protocol):
         candidates: int = ...,
         top_k: int = ...,
         where: SearchFilter | None = None,
+        also: Sequence[str] = (),
     ) -> list[RankedChunk]: ...
+
+
+class Understander(Protocol):
+    def rewrite(self, question: str) -> "Rewrite | None": ...
 
 
 Status = Literal["answered", "not_in_docs", "failed"]
@@ -120,6 +129,8 @@ class Answer:
     """Seconds the model router spent pacing or waiting out rate limits."""
     inference: float = 0.0
     """Seconds inside model calls."""
+    rewrite: "Rewrite | None" = None
+    """The question in the docs' words, as searched with."""
 
     @property
     def requests(self) -> int:
@@ -158,7 +169,9 @@ class AnswerEngine:
         candidates: int = CANDIDATES,
         min_score: float = MIN_SCORE,
         max_tokens: int = MAX_TOKENS,
+        rewriter: Understander | None = None,
     ) -> None:
+        self.rewriter = rewriter
         self.retriever = retriever
         self.chat = chat
         self.app_title = app_title
@@ -168,10 +181,25 @@ class AnswerEngine:
         self.max_tokens = max_tokens
 
     def answer(self, app: str, question: str, where: SearchFilter | None = None) -> Answer:
-        ranked = self.retriever.retrieve(app, question, self.candidates, self.top_k, where)
-        return self.answer_from(question, ranked)
+        ranked, rewrite = self.search(app, question, where)
+        return self.answer_from(question, ranked, rewrite)
 
-    def answer_from(self, question: str, ranked: list[RankedChunk]) -> Answer:
+    def search(
+        self, app: str, question: str, where: SearchFilter | None = None
+    ) -> tuple[list[RankedChunk], "Rewrite | None"]:
+        """The best excerpts, found with the question and, if a model gave them, its other
+        phrasings; and those phrasings."""
+        rewrite = self.rewriter.rewrite(question) if self.rewriter else None
+        if rewrite is None:
+            return self.retriever.retrieve(app, question, self.candidates, self.top_k, where), None
+        ranked = self.retriever.retrieve(
+            app, question, self.candidates, self.top_k, where, also=rewrite.texts
+        )
+        return ranked, rewrite
+
+    def answer_from(
+        self, question: str, ranked: list[RankedChunk], rewrite: "Rewrite | None" = None
+    ) -> Answer:
         best = ranked[0].rerank_score if ranked else 0.0
         if best < self.min_score:
             return Answer(
@@ -180,12 +208,15 @@ class AnswerEngine:
                 "The documentation does not cover this.",
                 ranked,
                 reason=f"best excerpt score {best:.3f} is below {self.min_score}",
+                rewrite=rewrite,
             )
         messages = [
             ChatMessage("system", SYSTEM.format(app=self.app_title)),
-            ChatMessage("user", f"Excerpts:\n\n{excerpts(ranked)}\n\nQuestion: {question}"),
+            ChatMessage("user", f"Excerpts:\n\n{excerpts(ranked)}\n\n{asked(question, rewrite)}"),
         ]
-        return self._run(messages, ANSWER_SCHEMA, lambda raw: self._check(question, ranked, raw))
+        answer = self._run(messages, ANSWER_SCHEMA, lambda raw: self._check(question, ranked, raw))
+        answer.rewrite = rewrite
+        return answer
 
     def _run(
         self,
@@ -239,6 +270,13 @@ class AnswerEngine:
         except (NotJson, ValidationError) as error:
             return parse_failure(question, ranked, error)
         return check_answer(question, ranked, payload.answerable, payload.answer, payload.citations)
+
+
+def asked(question: str, rewrite: "Rewrite | None") -> str:
+    """The question as the model gets it; a rewrite only helps it read the question."""
+    if rewrite is None:
+        return f"Question: {question}"
+    return f"Question: {question}\n(Perhaps, in the docs' words: {rewrite.goal})"
 
 
 def parse_failure(

@@ -126,3 +126,12 @@ label.button input {
 .status.ready {
   color: light-dark(#15803d, #86efac);
 }
+.asked {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0;
+}
+.tasks {
+  margin: 6px 0;
+  padding-left: 20px;
+}

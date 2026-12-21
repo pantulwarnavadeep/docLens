@@ -71,3 +71,6 @@ paid = false
 
 [chains]
 answer = ["groq-gpt-oss-120b", "groq-gpt-oss-20b", "openrouter-free", "ollama-local"]
+# Puts a question in the docs' words before searching: a short call, so the smaller model
+# first, which keeps the larger one's daily tokens for answers.
+rewrite = ["groq-gpt-oss-20b", "groq-gpt-oss-120b", "openrouter-free", "ollama-local"]

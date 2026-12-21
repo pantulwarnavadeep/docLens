@@ -20,7 +20,10 @@ class FakeEngine:
         self.outcomes = outcomes
         self.asked = []
 
-    def guide_from(self, question, ranked):
+    def search(self, app, question):
+        return [], None
+
+    def guide_from(self, question, ranked, rewrite=None):
         self.asked.append(question)
         outcome = self.outcomes.pop(0) if self.outcomes else "ok"
         if isinstance(outcome, Exception):

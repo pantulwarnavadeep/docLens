@@ -17,7 +17,7 @@ import {
   type ToRecorder,
   type ToTagger,
 } from '@/lib/messages';
-import { clearRecording, loadRecording, Recorder } from '@/lib/recorder';
+import { clearRecording, loadRecording, Recorder, statusOf, waysOfAsking } from '@/lib/recorder';
 import { Tagger } from '@/lib/tagger';
 import { Targeter } from '@/lib/target';
 import { compact } from '@/lib/uimap/compact';
@@ -37,14 +37,18 @@ let recorder: Recorder | null = null;
 
 async function record(app: AppPage, live: LiveMap, tagger: Tagger, message: ToRecorder): Promise<unknown> {
   const kept = await loadRecording(app.app, await versionOf(app));
-  const idle: RecordStatus = { on: false, steps: kept.steps.length, screens: Object.keys(kept.screens).length };
+  const idle: RecordStatus = { ...statusOf(kept), on: false, task: false };
   switch (message.kind) {
     case 'doclens:record':
       await recorder?.stop();
       recorder = null;
       if (!message.on) return record(app, live, tagger, { kind: 'doclens:record-status' });
-      recorder = new Recorder(live, await loadRecording(app.app, kept.version), () => tagger.picking, (status) =>
-        report({ kind: 'doclens:recorded', ...status }),
+      recorder = new Recorder(
+        live,
+        await loadRecording(app.app, kept.version),
+        () => tagger.picking,
+        (status) => report({ kind: 'doclens:recorded', ...status }),
+        waysOfAsking((message.task ?? []).join('\n')),
       );
       return recorder.status;
     case 'doclens:record-status':
@@ -55,7 +59,7 @@ async function record(app: AppPage, live: LiveMap, tagger: Tagger, message: ToRe
       await recorder?.stop();
       recorder = null;
       await clearRecording();
-      return { on: false, steps: 0, screens: 0 } satisfies RecordStatus;
+      return { on: false, task: false, steps: 0, screens: 0, tasks: [] } satisfies RecordStatus;
   }
 }
 

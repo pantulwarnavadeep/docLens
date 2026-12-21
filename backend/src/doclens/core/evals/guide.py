@@ -156,6 +156,8 @@ class Plan:
     steps: list[dict[str, Any]] = field(default_factory=list)
     candidates: list[str] = field(default_factory=list)
     """Ids the model could choose from, best first."""
+    rewrite: list[str] = field(default_factory=list)
+    """The question in the docs' words, goal first, as searched with; empty without."""
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "Plan":

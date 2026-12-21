@@ -217,6 +217,28 @@ def main() -> int:
     match_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
     _model_args(match_parser)
 
+    wording_parser = commands.add_parser(
+        "wording-eval",
+        help="check that questions find the right control however they are put (no answers)",
+    )
+    wording_parser.add_argument("app", choices=guided)
+    wording_parser.add_argument("--tasks", type=Path, help="default: evals/<app>/match.toml")
+    wording_parser.add_argument(
+        "--wording", type=Path, help="other ways of asking; default: evals/<app>/wording.toml"
+    )
+    wording_parser.add_argument(
+        "--recording",
+        type=Path,
+        action="append",
+        default=[],
+        help="a recording exported from the DevTools panel, with tasks in your words",
+    )
+    wording_parser.add_argument(
+        "--recorded-only", action="store_true", help="only the recordings' ways of asking"
+    )
+    wording_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
+    _model_args(wording_parser)
+
     map_parser = commands.add_parser(
         "map-eval", help="check the extension's UI map against Chrome, screen by screen"
     )
@@ -311,6 +333,8 @@ def main() -> int:
             return _guide_eval(args, args.data_dir)
         if args.command == "match-eval":
             return _match_eval(args, args.data_dir)
+        if args.command == "wording-eval":
+            return _wording_eval(args, args.data_dir)
         if args.command == "serve":
             return _serve(args, args.data_dir)
         if args.command == "eval":
@@ -500,6 +524,12 @@ def _model_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--top", type=int, default=6, help="excerpts given to the model")
     parser.add_argument("--min-score", type=float, help="below this best score: not in docs")
     parser.add_argument("--agent-weight", type=float, help="score weight for agent docs")
+    parser.add_argument(
+        "--no-rewrite",
+        action="store_true",
+        help="search with the question's own words only, without first asking a model to"
+        " put it in the docs' words",
+    )
 
 
 def _retriever(app: str, data_dir: Path, agent_weight: float | None):
@@ -531,7 +561,11 @@ def _engine(args: argparse.Namespace, data_dir: Path, retriever, guide: bool = F
         print(f"model skipped: {note}", file=sys.stderr)
     min_score = MIN_SCORE if args.min_score is None else args.min_score
     title = APP_TITLES.get(args.app, args.app)
-    options = {"top_k": args.top, "min_score": min_score}
+    options = {
+        "top_k": args.top,
+        "min_score": min_score,
+        "rewriter": _rewriter(args, data_dir, title),
+    }
     if guide:
         entries, defaults = _registry_for_guide(args.app, data_dir)
         hints = LOCAL_APPS[args.app].registry.hints
@@ -573,6 +607,45 @@ def _registry_for_guide(app: str, data_dir: Path):
     return read_json(found[-1]).entries, source.defaults()
 
 
+def _rewriter(args: argparse.Namespace, data_dir: Path, title: str):
+    """Puts questions in the docs' words before searching, with the "rewrite" chain of the
+    config; None with --no-rewrite or when no model of that chain is usable. `--model`
+    does not apply: it names the model that answers."""
+    from doclens.core.answer.rewrite import Rewriter
+    from doclens.core.llm.ledger import UsageLedger
+    from doclens.providers.config import ConfigError, build_router, load_config
+
+    if getattr(args, "no_rewrite", False):
+        return None
+    ledger = UsageLedger(data_dir / "llm_usage.sqlite")
+    try:
+        router, _ = build_router(load_config(), "rewrite", ledger, mode=args.mode)
+    except ConfigError as error:
+        print(f"questions are searched as asked: {error}", file=sys.stderr)
+        return None
+    print(f"rewrite    {', '.join(m.name for m in router.chain)}", file=sys.stderr)
+    return Rewriter(router, title, words=_vocabulary(args.app, data_dir))
+
+
+def _vocabulary(app: str, data_dir: Path) -> list[str]:
+    """The app's own words: section titles of the user docs, then of the rest, then the
+    names of the controls the docs describe and the panels they are in."""
+    import re
+
+    from doclens.core.answer.rewrite import vocabulary
+
+    pages = PageStore(data_dir / "doclens.sqlite").pages(app)
+    pages = sorted(pages, key=lambda p: str(p.audience) != "user")
+    titles = [h for p in pages for h in re.findall(r"^#{1,4}\s+(.+)$", p.markdown, re.M)]
+    try:
+        entries, _ = _registry_for_guide(app, data_dir)
+    except MissingRegistry:
+        entries = []
+    controls = [e.label for e in entries if e.element_type != "shortcut" and "{" not in e.label]
+    areas = [e.area for e in entries]
+    return vocabulary([*titles, *controls, *areas])
+
+
 def _catalog(app: str, data_dir: Path, entries, defaults, retriever=None):
     """The docs' controls joined with the UI graph of the same version, if there is one.
 
@@ -606,6 +679,8 @@ def _guide(args: argparse.Namespace, data_dir: Path) -> int:
     if not guide.sources:
         print(f"nothing indexed for {args.app}; run: doclens index {args.app}", file=sys.stderr)
         return 1
+    if guide.rewrite:
+        print(f"(searched also as: {guide.rewrite.goal})")
     print(guide.text or "(no answer)")
     if guide.steps:
         print()
@@ -659,10 +734,14 @@ def _plan_tasks(args: argparse.Namespace, data_dir: Path, tasks, out: Path) -> d
     def plan_task(task, n: int) -> Plan | None:
         """One task's plan, or None on trouble that is not the model's."""
         started = time.perf_counter()
-        ranked = retriever.retrieve(args.app, task.question, engine.candidates, engine.top_k)
+        try:
+            ranked, rewrite = engine.search(args.app, task.question)
+        except AllModelsFailed as error:  # only a router of the rewrite raises here
+            print(f"[{n}/{len(tasks)}] {task.id}: {error}", file=sys.stderr, flush=True)
+            return None
         retrieved = time.perf_counter()
         try:
-            guide = engine.guide_from(task.question, ranked)
+            guide = engine.guide_from(task.question, ranked, rewrite=rewrite)
             plan = Plan(
                 status=guide.status,
                 model=guide.model,
@@ -675,6 +754,7 @@ def _plan_tasks(args: argparse.Namespace, data_dir: Path, tasks, out: Path) -> d
                 reason=guide.reason,
                 steps=[dataclasses.asdict(step) for step in guide.steps],
                 candidates=guide.candidates,
+                rewrite=list(rewrite.texts) if rewrite else [],
             )
         except AllModelsFailed as error:
             print(f"[{n}/{len(tasks)}] {task.id}: {error}", file=sys.stderr, flush=True)
@@ -1083,6 +1163,72 @@ def _add_recording(app: str, file: Path, data_dir: Path) -> int:
         f"{path}: {before[0]} screens and {before[1]} steps before, "
         f"{len(graph.screens)} and {len(graph.steps)} now"
     )
+    return 0
+
+
+def _wording_eval(args: argparse.Namespace, data_dir: Path) -> int:
+    """Do the ways of asking find the right control and clear the bar? No answers are
+    written; with the rewrite on, each question costs one short model call."""
+    import json
+    from datetime import datetime
+
+    from doclens.core.evals import wording
+    from doclens.core.evals.match import load_tasks
+    from doclens.providers.config import ConfigError
+
+    cases = []
+    if not args.recorded_only:
+        tasks = load_tasks(args.tasks or EVALS_DIR / args.app / "match.toml")
+        cases += wording.cases_from_file(
+            args.wording or EVALS_DIR / args.app / "wording.toml", tasks
+        )
+    for path in args.recording:
+        try:
+            recorded = wording.cases_from_recording(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError, KeyError) as error:
+            print(f"error: {path.name}: {error}", file=sys.stderr)
+            return 1
+        print(f"{path.name}: {len(recorded)} ways of asking", file=sys.stderr)
+        cases += recorded
+    if not cases:
+        print("error: nothing to ask; record tasks in the DevTools panel first", file=sys.stderr)
+        return 1
+    try:
+        retriever = _retriever(args.app, data_dir, args.agent_weight)
+        engine, _ = _engine(args, data_dir, retriever, guide=True)
+    except (ConfigError, MissingRegistry) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    probes, stopped = [], ""
+    for n, case in enumerate(cases, 1):
+        (found,) = wording.probe([case], engine, args.app)
+        if engine.rewriter and engine.rewriter.failed and "every model" in engine.rewriter.failed:
+            # Measuring on without the rewrite would mix two set-ups in one report.
+            stopped = f"stopped at {n} of {len(cases)}: {engine.rewriter.failed}"
+            print(stopped, file=sys.stderr)
+            break
+        at = "-" if not case.want else (found.rank or "not offered")
+        print(f"[{n}/{len(cases)}] {case.task} ({case.kind}): {at}", flush=True)
+        probes.append(found)
+    version = engine.entries[0].version if engine.entries else "?"
+    rewrite = "off" if engine.rewriter is None else "on"
+    meta = {
+        "app": args.app,
+        "version": version,
+        "date": datetime.now().isoformat(timespec="minutes"),
+        "rewrite": rewrite,
+        "rewritten": f"{sum(bool(p.rewrite) for p in probes)} of {len(probes)}",
+        "recordings": ", ".join(p.name for p in args.recording) or "none",
+    }
+    if stopped:
+        meta["stopped"] = stopped
+    for kind, t in wording.totals(probes).items():
+        print(f"{kind}: {t}")
+    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    report = args.report_dir / f"{args.app}-{stamp}-wording-rewrite-{rewrite}.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(wording.render(probes, meta), encoding="utf-8")
+    print(f"report: {report}")
     return 0
 
 

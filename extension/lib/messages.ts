@@ -178,15 +178,20 @@ export type ToTagger =
 
 /** From the DevTools panel: note which click leads from which screen to which. */
 export type ToRecorder =
-  | { kind: 'doclens:record'; on: boolean }
+  /** `task`: the user's ways of asking for what they are about to do. */
+  | { kind: 'doclens:record'; on: boolean; task?: string[] }
   | { kind: 'doclens:record-status' }
   | { kind: 'doclens:record-export' }
   | { kind: 'doclens:record-clear' };
 
 export interface RecordStatus {
   on: boolean;
+  /** A task is being recorded. */
+  task: boolean;
   steps: number;
   screens: number;
+  /** The recorded tasks, for the user: the main way of asking and the number of clicks. */
+  tasks: string[];
 }
 
 /** From the content script to the panel, after each recorded click. */

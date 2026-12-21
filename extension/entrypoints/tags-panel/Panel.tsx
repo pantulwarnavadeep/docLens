@@ -107,6 +107,7 @@ export default function Panel() {
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [recording, setRecording] = useState<RecordStatus | null>(null);
+  const [asked, setAsked] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   /** Why the page gives no tags. Apart from `error`, which the next look must not wipe. */
@@ -348,20 +349,56 @@ export default function Panel() {
           <p className="muted">
             Record which click opens what while you use the app. Clicks only: nothing you type is kept.
           </p>
+          <label className="asked">
+            Or record one task: how you would ask for it, one way per line
+            <textarea
+              name="asked"
+              rows={3}
+              value={asked}
+              disabled={recording.on}
+              placeholder={'How do I slow down a clip?\nmake my video slow motion'}
+              onChange={(e) => setAsked(e.currentTarget.value)}
+            />
+          </label>
           <div className="bar">
-            <button onClick={() => record({ kind: 'doclens:record', on: !recording.on })}>
-              {recording.on ? 'Stop recording' : 'Record my clicks'}
-            </button>
-            <button onClick={exportRecording} disabled={recording.steps === 0}>
+            {!recording.task && (
+              <button onClick={() => record({ kind: 'doclens:record', on: !recording.on })}>
+                {recording.on ? 'Stop recording' : 'Record my clicks'}
+              </button>
+            )}
+            {(!recording.on || recording.task) && (
+              <button
+                disabled={!recording.on && !asked.trim()}
+                onClick={() => {
+                  if (recording.on) setAsked('');
+                  void record({ kind: 'doclens:record', on: !recording.on, task: asked.split('\n') });
+                }}
+              >
+                {recording.on ? 'Finish task' : 'Record a task'}
+              </button>
+            )}
+            <button onClick={exportRecording} disabled={recording.steps === 0 && recording.tasks.length === 0}>
               Export recording
             </button>
-            <button onClick={() => record({ kind: 'doclens:record-clear' })} disabled={recording.screens === 0}>
+            <button
+              onClick={() => record({ kind: 'doclens:record-clear' })}
+              disabled={recording.on || (recording.screens === 0 && recording.tasks.length === 0)}
+            >
               Clear recording
             </button>
             <span className="muted recorded">
-              {recording.steps} {recording.steps === 1 ? 'step' : 'steps'}, {recording.screens} screens
+              {recording.steps} {recording.steps === 1 ? 'step' : 'steps'}, {recording.screens} screens,{' '}
+              {recording.tasks.length} {recording.tasks.length === 1 ? 'task' : 'tasks'}
             </span>
           </div>
+          {recording.task && <p className="muted">Do the task in the app now, then press Finish task.</p>}
+          {recording.tasks.length > 0 && (
+            <ol className="tasks">
+              {recording.tasks.map((t, i) => (
+                <li key={i}>{t}</li>
+              ))}
+            </ol>
+          )}
         </section>
       )}
       {found > 0 && (

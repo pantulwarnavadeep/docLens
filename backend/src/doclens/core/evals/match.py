@@ -25,6 +25,7 @@ from doclens.core.guide.targets import Reach
 
 WHERE = ("here", "away", "canvas", "none")
 CSS = "css:"
+KEY = "key:"
 
 
 @dataclass(frozen=True)
@@ -72,7 +73,11 @@ def load_tasks(path: Path) -> list[MatchTask]:
 
 
 def entries_for(gold: str, catalog: Catalog, names: Mapping[str, str] | None = None) -> list[str]:
-    """Ids of the entries that stand for an expected control, as the model can pick them."""
+    """Ids of the entries that stand for an expected control, as the model can pick them.
+    `gold` is an entry id, `css:<selector>`, or `key:<key>` as on a recording."""
+    if gold.startswith(KEY):
+        key = gold.removeprefix(KEY)
+        return [i for i, keys in catalog.keys.items() if key in keys]
     if not gold.startswith(CSS):
         own = catalog.keys.get(gold, ())
         same = [i for i, keys in catalog.keys.items() if i != gold and set(keys) & set(own)]

@@ -160,3 +160,40 @@ def test_clicks_that_pick_an_element_are_not_recorded(app, panel):
         "#tabs [data-side=b]"
     )  # one real step, so that a wrong one before it would be counted too
     panel.wait(COUNT, "1 step,")
+
+
+ASK = (
+    "const e = document.querySelector('[name=asked]');"
+    "Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, args[0]);"
+    "e.dispatchEvent(new Event('input', { bubbles: true }))"
+)
+
+
+def test_a_task_keeps_every_click_in_order_with_the_ways_of_asking(browser, site, app, panel):
+    page, _ = app
+    panel.run(ASK, "How do I export?\n\n  get my video out  \nHow do I export?")
+    panel.click("Record a task")
+    panel.wait("return !!button('Finish task', document)")
+    assert not panel.run("return !!button('Record my clicks', document)")
+    for css in ("#file", "#export", "#start", "#start"):  # the same click twice counts once
+        page.click(css)
+        page.wait_for_timeout(700)
+    panel.click("Finish task")
+    panel.wait(COUNT, "2 steps,")
+    panel.wait("return document.querySelector('.tasks')?.textContent.includes(args[0])", "3 clicks")
+    file = browser.send(site, {"kind": "doclens:record-export"})["file"]
+    (task,) = file["tasks"]
+    assert task["asked"] == ["How do I export?", "get my video out"]
+    controls = file["controls"]
+    css = [
+        next(x["value"] for x in controls[s["control"]]["locators"] if x["by"] == "css")
+        for s in task["steps"]
+    ]
+    assert css == [
+        "#file",
+        "#export",
+        "#start",
+    ]
+    # The way around is still learnt as before.
+    assert len(from_recording(file).steps) == 2
+    assert panel.run("return document.querySelector('[name=asked]').value") == ""
