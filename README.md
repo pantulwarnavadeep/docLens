@@ -269,12 +269,12 @@ writes `data/recipes/fablecut.checked.json` and a report in `evals/reports/`. It
 press anything that could change or remove work, or that needs a value; it then checks
 only that the cursor is on it.
 
-`doclens guide` and `doclens serve` try the recipes that worked before asking a model:
-first the question as asked, read by the local models only (about a second), then the
-question in the docs' words if the rewrite made it. If no recipe clearly fits, the model
-answers as before. `--no-recipes` turns this off. `doclens recipe-match fablecut` measures
-which recipe each eval question finds (add `--rewrite` for the second chance; it uses the
-free rewrite chain once per question and keeps the rewrites).
+`doclens guide` and `doclens serve` try the recipes that worked before asking a model: the
+question as asked is read by the local models only (about a second). If no recipe clearly
+fits, the model answers as before. `--no-recipes` turns this off. `doclens recipe-match
+fablecut` measures which recipe each eval question finds (`--rewrite` also tries the
+question in the docs' words, with one call per question to the free rewrite chain; the
+rewrites are kept for reruns).
 
 ## Checks
 

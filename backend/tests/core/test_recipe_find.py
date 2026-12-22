@@ -107,10 +107,13 @@ def test_a_question_a_recipe_fits_is_guided_with_no_model():
     assert guide.sources and guide.sources[0] is SOURCES[0] and "export-video" in guide.reason
 
 
-def test_a_rewrite_can_find_the_recipe_and_spare_the_answer():
+def test_a_rewrite_does_not_choose_a_recipe():
     rewriter = Rewriter(ScriptedChat(said("split a video from its audio")), "FableCut")
-    guide = engine(ScriptedChat(), rewriter=rewriter).guide("fablecut", "detach the sound")
-    assert guide.recipe == "unlink-clip" and guide.rewrite.goal == "split a video from its audio"
+    said_it = reply("Right-click and **Unlink** [1].", [1], [step("Click **Unlink** [1].", None)])
+    chat = ScriptedChat(said_it, said_it)
+    guide = engine(chat, rewriter=rewriter).guide("fablecut", "detach the sound")
+    assert guide.recipe is None and guide.model == "fake"
+    assert guide.rewrite.goal == "split a video from its audio"
 
 
 def test_otherwise_the_model_answers_as_before():

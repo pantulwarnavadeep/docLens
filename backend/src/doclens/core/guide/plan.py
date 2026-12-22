@@ -231,8 +231,8 @@ class GuideEngine(AnswerEngine):
         **options,
     ) -> None:
         """`private`: every model runs on this computer, so it may see the live page.
-        `recipes`: tried before the model; a question one of them clearly fits is guided by
-        it, with no model asked to write steps."""
+        `recipes`: tried before the model, on the question as asked; one that clearly fits
+        guides it, and no model is asked."""
         super().__init__(retriever, chat, app_title, max_tokens=max_tokens, **options)
         self.defaults = dict(defaults or {})
         self.catalog = catalog or Catalog(entries, defaults)
@@ -257,11 +257,9 @@ class GuideEngine(AnswerEngine):
                     app, question, self.candidates, self.top_k, where, also=also
                 )
                 return self.from_recipe(found, question, ranked, page)
+        # Not tried again with the rewrite's words: that found 8 more right recipes and 7
+        # wrong ones on the eval questions (decision 176), and a miss only costs the model.
         ranked, rewrite = self.search(app, question, where)
-        if self.recipes is not None and rewrite is not None:
-            found = self.recipes.find(question, rewrite.texts)
-            if found.recipe is not None:  # the short rewrite call, but no answer call
-                return self.from_recipe(found, question, ranked, page, rewrite)
         return self.guide_from(question, ranked, page, rewrite)
 
     def from_recipe(
