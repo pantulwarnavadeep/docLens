@@ -152,6 +152,18 @@ def test_a_control_on_the_page_is_matched_by_key():
     assert (found.by, found.on_screen, found.keys, found.route) == ("page", True, ("export",), ())
 
 
+def test_of_several_kinds_on_the_page_the_one_the_step_names_is_meant():
+    graph = ui_graph()
+    graph.controls["title"] = control("Title clip", userContent=True)
+    graph.known["timeline:clip"] = ("clip", "title")
+    clips = Catalog([*ENTRIES, entry("timeline:clip", "Clip", selector=".clip")], {}, graph)
+    at = page("export", "clip", extra=[PageControl(key="title", role="button", name="Title")])
+    keys = lambda said: match(clips, "timeline:clip", at, said).keys  # noqa: E731
+    assert keys("Click the title clip on the timeline.") == ("title",)
+    assert keys("Click the video clip.") == ("clip",)
+    assert keys("Click a clip.") == ("clip", "title")  # it names none of them apart
+
+
 def test_one_that_is_not_on_the_page_gets_the_way_to_it():
     found = match(catalog(), "ctx:clip:unlink", page("export", "clip"))
     assert (found.by, found.on_screen) == ("graph", False)

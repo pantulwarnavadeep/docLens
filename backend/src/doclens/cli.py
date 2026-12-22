@@ -287,6 +287,19 @@ def main() -> int:
     recipes_parser.add_argument("app", choices=guided)
     recipes_parser.add_argument("--file", type=Path, help="default: <data-dir>/recipes/<app>.toml")
 
+    recipe_eval_parser = commands.add_parser(
+        "recipe-eval", help="play each recipe on a scratch copy of the app, as the user would"
+    )
+    recipe_eval_parser.add_argument("app", choices=guided)
+    recipe_eval_parser.add_argument(
+        "--file", type=Path, help="default: <data-dir>/recipes/<app>.toml"
+    )
+    recipe_eval_parser.add_argument("--only", nargs="+", help="recipe ids to play")
+    recipe_eval_parser.add_argument("--extension", type=Path, default=EXTENSION_BUILD)
+    recipe_eval_parser.add_argument("--repo", type=Path, help="the app repo's root folder")
+    recipe_eval_parser.add_argument("--port", type=int, help="port for the scratch app")
+    recipe_eval_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
+
     eval_parser = commands.add_parser("eval", help="grade retrieval and answers on a Q/A set")
     eval_parser.add_argument("app", choices=sorted(APPS))
     eval_parser.add_argument(
@@ -337,6 +350,8 @@ def main() -> int:
             return _explore(args, args.data_dir)
         if args.command == "recipes":
             return _recipes(args, args.data_dir)
+        if args.command == "recipe-eval":
+            return _recipe_eval(args, args.data_dir)
         if args.command == "guide-eval":
             return _guide_eval(args, args.data_dir)
         if args.command == "match-eval":
@@ -1359,8 +1374,9 @@ def _match_eval(args: argparse.Namespace, data_dir: Path) -> int:
     return 1 if any(r.leaked for r in results) else 0
 
 
-def _recipes(args: argparse.Namespace, data_dir: Path) -> int:
-    """Each recipe of the app, and any control it names that the registry lacks."""
+def _recipe_book(args: argparse.Namespace, data_dir: Path) -> tuple | None:
+    """(path, book, registry entries, defaults, catalog, problems), or None after saying why
+    there is nothing to play."""
     from pydantic import ValidationError
 
     from doclens.core.recipes.model import load, problems, recipe_file
@@ -1368,30 +1384,178 @@ def _recipes(args: argparse.Namespace, data_dir: Path) -> int:
     path = args.file or recipe_file(data_dir, args.app)
     if not path.is_file():
         print(f"no recipes: {path} does not exist", file=sys.stderr)
-        return 1
+        return None
     try:
         book = load(path)
     except ValidationError as error:
         print(f"{path} is not a valid recipe file:\n{error}", file=sys.stderr)
-        return 1
+        return None
     if book.app != args.app:
         print(f"{path} holds recipes for {book.app}, not {args.app}", file=sys.stderr)
-        return 1
+        return None
     try:
-        entries, _ = _registry_for_guide(args.app, data_dir)
+        entries, defaults = _registry_for_guide(args.app, data_dir)
     except MissingRegistry as error:
         print(f"error: {error}", file=sys.stderr)
+        return None
+    catalog = _catalog(args.app, data_dir, entries, defaults)
+    wrong = problems(book, {e.ui_id for e in catalog.entries})
+    return path, book, entries, defaults, catalog, wrong
+
+
+def _recipes(args: argparse.Namespace, data_dir: Path) -> int:
+    """Each recipe of the app, whether it worked when last played, and any control it names
+    that the app's catalog (the registry and the UI graph) lacks."""
+    from doclens.core.recipes.checked import checked_file, read_checked
+
+    found = _recipe_book(args, data_dir)
+    if found is None:
         return 1
-    wrong = problems(book, {e.ui_id for e in entries})
+    path, book, entries, _, _, wrong = found
+    played = read_checked(checked_file(data_dir, args.app))
+    version = entries[0].version
     print(f"{len(book.recipes)} recipes for {book.app} {book.version} in {path}")
     for recipe in book.recipes:
-        checked = f"checked on {recipe.checked}" if recipe.checked else "not checked yet"
+        result = played.results.get(recipe.id) if played else None
+        if played is None or result is None:
+            state = "not played yet"
+        elif played.version != version:
+            state = f"played on {played.version}, not on {version}"
+        else:
+            state = "works" if result.passed else "FAILED when played"
         mark = "BROKEN" if recipe.id in wrong else "ok"
         size = f"{len(recipe.steps)} steps, {len(recipe.asks)} ways to ask"
-        print(f"  {mark:6} {recipe.id}: {size}, {checked}")
+        print(f"  {mark:6} {recipe.id}: {size}, {state}")
         for problem in wrong.get(recipe.id, []):
             print(f"         {problem}")
     return 1 if wrong else 0
+
+
+def _recipe_eval(args: argparse.Namespace, data_dir: Path) -> int:
+    """Play each recipe on a scratch copy of the app; write which work, and a report."""
+    import shutil
+    import tempfile
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from doclens.core.evals.guide_live import extension_browser, fresh_app
+    from doclens.core.evals.recipes_live import graph_selector, play
+    from doclens.core.guide.candidates import fill
+    from doclens.core.guide.plan import GuideEngine
+    from doclens.core.recipes.checked import Checked, checked_file, read_checked, write_checked
+
+    found = _recipe_book(args, data_dir)
+    if found is None:
+        return 1
+    _, book, entries, defaults, catalog, wrong = found
+    if wrong:
+        print(f"error: fix the broken recipes first: {', '.join(wrong)}", file=sys.stderr)
+        return 1
+    source = LOCAL_APPS[args.app].registry
+    assert source is not None and source.exploring is not None
+    root = _repo_root(args.app, args.repo)
+    if root is None:
+        return 1
+    recipes = [r for r in book.recipes if not args.only or r.id in set(args.only)]
+    engine = GuideEngine(
+        None,  # type: ignore[arg-type]  # a recipe asks no model
+        None,  # type: ignore[arg-type]
+        APP_TITLES.get(args.app, args.app),
+        entries,
+        defaults,
+        hints=source.hints,
+        catalog=catalog,
+    )
+    known = {
+        e.ui_id: (
+            fill(e.expected_selector, defaults)
+            if e.expected_selector
+            else graph_selector(catalog, e.ui_id),
+            fill(e.label, defaults),
+        )
+        for e in catalog.entries
+    }
+    pressed = {s.control for s in catalog.graph.steps} if catalog.graph else set()
+    explored = {i for i, keys in catalog.keys.items() if pressed & set(keys)}
+    version = entries[0].version
+    out = checked_file(data_dir, args.app)
+    before = read_checked(out)
+    checked = Checked(
+        app=args.app, version=version, date=datetime.now().isoformat(timespec="minutes")
+    )
+    if before and before.version == version:
+        checked.results.update(before.results)  # a run with --only keeps the others
+    serve = lambda folder: source.serve(root, folder, args.port or source.default_port)  # noqa: E731
+    with tempfile.TemporaryDirectory(prefix="doclens-seed-") as temporary:
+        seed = Path(temporary) / "project"
+        try:
+            if any(r.start == "clips" for r in recipes):
+                with _scratch_app(source, root, args) as (browser, _, media):
+                    for state in source.screens(browser.page, media):
+                        if state == source.exploring.prepared:
+                            break
+                    browser.page.wait_for_timeout(1500)  # the app saves the project
+                    shutil.copytree(media[0].parent.parent / "project", seed)
+            with extension_browser(args.extension) as browser:
+                for n, recipe in enumerate(recipes, 1):
+                    task = SimpleNamespace(id=recipe.id, viewport=None, setup=recipe.setup)
+                    start = seed if recipe.start == "clips" else None
+                    with fresh_app(browser, serve, source.ready_selector, task, start) as url:
+                        result = play(browser, url, recipe, engine, known, explored)
+                    checked.results[recipe.id] = result
+                    ends = [f"{s.status}:{'ok' if s.worked else 'NO'}" for s in result.steps]
+                    verdict = "works" if result.passed else "FAILED"
+                    print(f"[{n}/{len(recipes)}] {recipe.id}: {verdict} {ends}", flush=True)
+        except Exception as error:  # the server, the browser or the extension failed
+            print(f"error: stopped: {type(error).__name__}: {error}", file=sys.stderr)
+            write_checked(checked, out)  # what was played stays
+            return 1
+    write_checked(checked, out)
+    report = _recipe_report(args, checked, recipes)
+    works = sum(checked.results[r.id].passed for r in recipes)
+    print(f"{works} of {len(recipes)} recipes work; results: {out}")
+    print(f"report: {report}")
+    return 0 if works == len(recipes) else 1
+
+
+def _recipe_report(args: argparse.Namespace, checked: Any, recipes: list) -> Path:
+    """A Markdown table of each recipe played, step by step: control ids, no doc text."""
+    from datetime import datetime
+
+    def cell(step: Any) -> str:
+        notes = []
+        if step.landed is False:
+            notes.append("ring not on it")
+        if step.held:
+            notes.append(f"not pressed: {step.held}")
+        if step.check is False:
+            notes.append("check did not come true")
+        way = " > ".join([*step.opened, step.status])
+        extra = f" ({'; '.join(notes)})" if notes else ""
+        return f"{'ok' if step.worked else 'NO'} `{step.control or 'keys'}`: {way}{extra}"
+
+    works = sum(checked.results[r.id].passed for r in recipes)
+    lines = [
+        "# Recipes played on the app",
+        "",
+        f"- app: {args.app} {checked.version}, a scratch copy with made-up media",
+        f"- date: {checked.date}",
+        f"- recipes: {len(recipes)}; work: {works}",
+        "",
+        "| Recipe | Start | Result | Time | Steps |",
+        "|---|---|---|---|---|",
+    ]
+    for recipe in recipes:
+        result = checked.results[recipe.id]
+        steps = "<br>".join(cell(s) for s in result.steps) or (result.error or "")
+        verdict = "works" if result.passed else "FAILED"
+        lines.append(
+            f"| {recipe.id} | {recipe.start} | {verdict} | {result.seconds:.1f} s | {steps} |"
+        )
+    args.report_dir.mkdir(parents=True, exist_ok=True)
+    path = args.report_dir / f"{args.app}-{datetime.now():%Y%m%d-%H%M}-recipes.md"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    return path
 
 
 def _explore(args: argparse.Namespace, data_dir: Path) -> int:

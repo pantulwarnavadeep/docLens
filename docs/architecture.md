@@ -205,6 +205,21 @@ step's own control. The background then shows the next step of the shared conver
 ends the guide after the last. If the control was used and the check is still not true 3 s
 later, the card says what did not appear. Matching a question with a recipe comes in R3.
 
+### Checking recipes (R2)
+
+Controls are named by catalog id, so `ui:<key>` controls of the graph can be used. A recipe
+says how the app starts (`start`, `setup`). `doclens recipe-eval` (`core/evals/recipes_live.py`)
+opens a scratch copy of the app per recipe, asks the extension to point at each step, clicks
+what the cursor says to open, uses the step's control at the cursor's tip and waits for its
+check. It holds back from controls that could change work (unless exploring pressed them
+safely) or need a value, and then counts the step by where the ring is. It tells that by the
+runner's own selector: the registry's, else exploring's unique CSS (not by position), else
+the control's words, and by position only when the words find nothing. Results go to
+`data/recipes/<app>.checked.json` (`core/recipes/checked.py`), per app version.
+
+When several kinds of a control are on screen (four clips), `match` keeps those the step or
+question names ("the video clip"), and all when the words tell none apart.
+
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
 
 ## Code layout

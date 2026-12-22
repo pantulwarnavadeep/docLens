@@ -98,9 +98,11 @@ def match(catalog: Catalog, ui_id: str, page: Page, said: str = "") -> Match | N
     if not keys:
         return None
     there = page.open
-    saved = next((graph.controls[k].saved for k in keys if k in graph.controls), None)
     if here := tuple(k for k in keys if k in there):
+        here = _most_said(catalog, here, said)
+        saved = graph.controls[here[0]].saved if here[0] in graph.controls else None
         return Match("page", True, here, saved=saved)
+    saved = next((graph.controls[k].saved for k in keys if k in graph.controls), None)
     liked = _said_in(catalog, said)
     if found := _shortest(catalog, keys, there, liked):
         key, way = found
@@ -128,6 +130,15 @@ def _shortest(
     if not ways:
         return None
     return min(ways, key=lambda found: (len(found[1]), -sum(map(liked, found[1]))))
+
+
+def _most_said(catalog: Catalog, keys: tuple[str, ...], said: str) -> tuple[str, ...]:
+    """Of several kinds on the page, those the text names: "the video clip" of four clips.
+    When it names none of them apart, all."""
+    spoken, controls = words(said), catalog.graph.controls
+    told = {k: len(words(controls[k].label) & spoken) if k in controls else 0 for k in keys}
+    best = max(told.values())
+    return tuple(k for k in keys if told[k] == best) if best > min(told.values()) else keys
 
 
 def _said_in(catalog: Catalog, said: str) -> Callable[[Step], int]:

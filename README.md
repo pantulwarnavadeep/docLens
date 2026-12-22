@@ -258,8 +258,16 @@ control = "btnExport"
 then = { shows = ["dlvFormat"] }
 ```
 
-`doclens recipes fablecut` lists them and names any control the app's registry does not
-have. Questions are not matched with recipes yet: that is the next step of the rebuild.
+A control is named by its catalog id: the registry's, or `ui:<key>` for one only the UI
+graph has. A recipe may also say how the app must start (`start = "clips"`) and what the
+user did before (`setup = ["key:Escape"]`).
+
+`doclens recipes fablecut` lists them, names any control the catalog does not have, and
+says whether each worked when last played. `doclens recipe-eval fablecut` plays them on a
+scratch copy of FableCut with the extension, as a user who does what the cursor says, and
+writes `data/recipes/fablecut.checked.json` and a report in `evals/reports/`. It does not
+press anything that could change or remove work, or that needs a value; it then checks
+only that the cursor is on it.
 
 ## Checks
 

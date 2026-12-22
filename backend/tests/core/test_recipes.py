@@ -58,7 +58,7 @@ def test_a_file_of_recipes_is_read(tmp_path):
     assert (book.app, book.version) == ("fablecut", "1.24.0")
     recipe = book.get("export-video")
     assert recipe is not None and recipe.steps[0].then == Check(shows=("dlvFormat",))
-    assert recipe.steps[1].keys == "Ctrl+E" and recipe.checked is None
+    assert recipe.steps[1].keys == "Ctrl+E" and (recipe.start, recipe.setup) == ("empty", ())
     assert book.get("nothing") is None
 
 
@@ -149,3 +149,99 @@ def test_keys_and_what_is_needed_first():
     )
     assert (guide.steps[0].shortcut, guide.steps[0].ui_id) == ("Ctrl+E", None)
     assert asdict(guide.steps[0])["expect"] is None
+
+
+# R2: what playing a recipe found.
+
+
+def step_result(**fields):
+    from doclens.core.recipes.checked import StepResult
+
+    return StepResult(say="Click it.", control="btnExport", **fields)
+
+
+@pytest.mark.parametrize(
+    ("fields", "worked"),
+    [
+        ({"status": "pointed", "landed": True}, True),
+        ({"status": "pointed", "landed": False}, False),  # the ring is somewhere else
+        ({"status": "pointed", "landed": False, "check": True}, True),  # it did what it should
+        ({"status": "pointed", "landed": True, "check": False}, False),  # it did not
+        ({"status": "opener", "landed": True}, False),  # the way to it broke off
+        ({"status": "not_found"}, False),
+        ({"status": "keys"}, True),  # keys with nothing to check
+        ({"status": "keys", "check": False}, False),
+    ],
+)
+def test_a_step_works_when_it_did_what_it_should(fields, worked):
+    assert step_result(**fields).worked is worked
+
+
+def test_results_are_kept_per_app_version(tmp_path):
+    from doclens.core.recipes.checked import (
+        Checked,
+        RecipeResult,
+        checked_file,
+        read_checked,
+        write_checked,
+    )
+
+    path = checked_file(tmp_path, "fablecut")
+    assert read_checked(path) is None
+    played = Checked(app="fablecut", version="1.24.0", date="2026-12-21T10:00")
+    played.results["a"] = RecipeResult(passed=True, steps=[step_result(status="keys")])
+    played.results["b"] = RecipeResult(passed=False, error="no page")
+    write_checked(played, path)
+    again = read_checked(path)
+    assert again == played and path.name == "fablecut.checked.json"
+    assert again.passed("1.24.0") == {"a"} and again.passed("1.25.0") == set()
+
+
+def test_the_player_holds_back_from_what_could_change_the_project():
+    from test_guide import entry
+
+    from doclens.core.evals.recipes_live import held
+
+    click = RecipeStep(say="Click it.", control="x")
+    assert held(RecipeStep(say="Pick one.", control="x", action="choose"), None, ()) is not None
+    assert held(click, entry("x", "Delete clip", destructive=True), {"x"}) is not None
+    assert held(click, entry("x", "Export"), ()) is not None  # a dangerous word
+    assert held(click, entry("x", "Export"), {"x"}) is None  # exploring pressed it safely
+    assert held(click, entry("x", "Opacity"), ()) is None
+
+
+def test_keys_and_checks_for_the_player():
+    from doclens.core.evals.recipes_live import check_on, keys_for_playwright
+    from doclens.core.guide.plan import Expect, Seen
+
+    assert keys_for_playwright("Ctrl+Shift+K") == "Control+Shift+K"
+    assert keys_for_playwright("Esc") == "Escape" and keys_for_playwright("Space") == "Space"
+    dialog = Seen("Format", match=type("M", (), {"keys": ("format",)})())
+    menu = Seen("Unlink", match=type("M", (), {"keys": ("unlink",)})())
+    expect = Expect(shows=[dialog], hides=[menu])
+    assert check_on({"format", "export"}, expect)
+    assert not check_on({"export"}, expect)  # the dialog did not open
+    assert not check_on({"format", "unlink"}, expect)  # the menu is still open
+
+
+def test_the_player_finds_a_control_without_a_selector_as_exploring_did():
+    from test_match import control, ui_graph
+
+    from doclens.core.evals.recipes_live import graph_selector
+    from doclens.core.guide.catalog import Catalog
+
+    graph = ui_graph()
+    locators = [
+        {"by": "css", "value": "input", "matches": 4},
+        {"by": "css", "value": 'input[data-k="speed"]', "matches": 1},
+    ]
+    graph.controls["speed"] = control("Speed", "slider", locators=locators)
+    graph.known["ui:speed"] = ("speed",)
+    found = Catalog(ENTRIES, {}, graph)
+    assert graph_selector(found, "ui:speed") == 'input[data-k="speed"]'
+    assert graph_selector(found, "later") is None  # not in the graph
+    menu = [{"by": "css", "value": "#menu > button:nth-of-type(8)", "matches": 1}]
+    graph.controls["unlink"] = control("Unlink", locators=menu)
+    found = Catalog(ENTRIES, {}, graph)
+    assert graph_selector(found, "ctx:clip:unlink") is None  # by position, only when asked
+    assert graph_selector(found, "ctx:clip:unlink", by_position=True) == menu[0]["value"]
