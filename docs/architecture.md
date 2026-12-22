@@ -220,6 +220,16 @@ the control's words, and by position only when the words find nothing. Results g
 When several kinds of a control are on screen (four clips), `match` keeps those the step or
 question names ("the video clip"), and all when the words tell none apart.
 
+### Finding the recipe (R3)
+
+`core/recipes/find.py` matches a question with the recipes that worked on this version
+(`working()`), as a small ranker before a judge: bge-m3 shortlists the 8 nearest in meaning,
+then the reranker reads the question against each one's goal, ask, and goal with its steps.
+The best is used when it clears `BAR` and beats the next by `MARGIN`. `GuideEngine.guide`
+tries it on the question alone (no model; sources from the local search), then with the
+rewrite's texts, and otherwise asks the model as before. `core/evals/recipe_match.py` keeps
+every score, so the bar and margin can be tried after one pass.
+
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
 
 ## Code layout

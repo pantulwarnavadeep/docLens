@@ -49,6 +49,11 @@ class Retriever:
         self._weights = audience_weights
 
     @property
+    def reranker(self) -> Reranker:
+        """For reading a question against other short texts, such as recipes."""
+        return self._reranker
+
+    @property
     def embedder(self) -> Embedder:
         """The model the index was made with, for comparing other short texts."""
         return self._index.embedder

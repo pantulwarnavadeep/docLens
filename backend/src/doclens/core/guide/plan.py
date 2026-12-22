@@ -55,6 +55,7 @@ from doclens.core.uigraph.model import Control
 
 if TYPE_CHECKING:
     from doclens.core.answer.rewrite import Rewrite
+    from doclens.core.recipes.find import Found, RecipeFinder
 
 NONE = "none"
 MAX_STEPS = 8
@@ -224,17 +225,21 @@ class GuideEngine(AnswerEngine):
         hints: AppHints | None = None,
         catalog: Catalog | None = None,
         private: bool = False,
+        recipes: "RecipeFinder | None" = None,
         limit: int = LIMIT,
         max_tokens: int = MAX_TOKENS,
         **options,
     ) -> None:
-        """`private`: every model runs on this computer, so it may see the live page."""
+        """`private`: every model runs on this computer, so it may see the live page.
+        `recipes`: tried before the model; a question one of them clearly fits is guided by
+        it, with no model asked to write steps."""
         super().__init__(retriever, chat, app_title, max_tokens=max_tokens, **options)
         self.defaults = dict(defaults or {})
         self.catalog = catalog or Catalog(entries, defaults)
         self.entries = self.catalog.entries
         self.targets = Targets(self.entries, defaults, hints)
         self.private = private
+        self.recipes = recipes
         self.limit = limit
 
     def guide(
@@ -244,8 +249,36 @@ class GuideEngine(AnswerEngine):
         where: SearchFilter | None = None,
         page: Page | None = None,
     ) -> Guide:
+        if self.recipes is not None:
+            found = self.recipes.find(question)
+            if found.recipe is not None:  # no model at all
+                also = (found.recipe.goal,)
+                ranked = self.retriever.retrieve(
+                    app, question, self.candidates, self.top_k, where, also=also
+                )
+                return self.from_recipe(found, question, ranked, page)
         ranked, rewrite = self.search(app, question, where)
+        if self.recipes is not None and rewrite is not None:
+            found = self.recipes.find(question, rewrite.texts)
+            if found.recipe is not None:  # the short rewrite call, but no answer call
+                return self.from_recipe(found, question, ranked, page, rewrite)
         return self.guide_from(question, ranked, page, rewrite)
+
+    def from_recipe(
+        self,
+        found: "Found",
+        question: str,
+        ranked: list[RankedChunk],
+        page: Page | None = None,
+        rewrite: "Rewrite | None" = None,
+    ) -> Guide:
+        """The recipe's steps, with the excerpts found for the question as its sources."""
+        from doclens.core.recipes.play import guide_for
+
+        assert found.recipe is not None
+        guide = guide_for(self, found.recipe, question, page)
+        guide.sources, guide.reason, guide.rewrite = ranked, found.why, rewrite
+        return guide
 
     def choose(
         self,

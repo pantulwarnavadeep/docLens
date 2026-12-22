@@ -135,6 +135,9 @@ def main() -> int:
     )
     guide_parser.add_argument("question")
     guide_parser.add_argument("--app", choices=guided, default=DEFAULT_APP)
+    guide_parser.add_argument(
+        "--no-recipes", action="store_true", help="always ask the model, even when a recipe fits"
+    )
     _model_args(guide_parser)
 
     serve_parser = commands.add_parser(
@@ -150,6 +153,9 @@ def main() -> int:
     )
     serve_parser.add_argument(
         "--show-token", action="store_true", help="print the API token and exit"
+    )
+    serve_parser.add_argument(
+        "--no-recipes", action="store_true", help="always ask the model, even when a recipe fits"
     )
     _model_args(serve_parser)
 
@@ -287,6 +293,28 @@ def main() -> int:
     recipes_parser.add_argument("app", choices=guided)
     recipes_parser.add_argument("--file", type=Path, help="default: <data-dir>/recipes/<app>.toml")
 
+    recipe_match_parser = commands.add_parser(
+        "recipe-match", help="measure which recipe each eval question finds (no model)"
+    )
+    recipe_match_parser.add_argument("app", choices=guided)
+    recipe_match_parser.add_argument(
+        "--file", type=Path, help="default: <data-dir>/recipes/<app>.toml"
+    )
+    recipe_match_parser.add_argument("--tasks", type=Path, help="default: evals/<app>/match.toml")
+    recipe_match_parser.add_argument(
+        "--wording", type=Path, help="default: evals/<app>/wording.toml"
+    )
+    recipe_match_parser.add_argument("--bar", type=float, help="the finder's bar, to report at")
+    recipe_match_parser.add_argument("--margin", type=float, help="the finder's margin")
+    recipe_match_parser.add_argument("--report-dir", type=Path, default=EVALS_DIR / "reports")
+    recipe_match_parser.add_argument(
+        "--rewrite",
+        action="store_true",
+        help="when the question alone fits no recipe, try it with its rewrite as well"
+        " (one short call per question to the config's rewrite chain; kept for reruns)",
+    )
+    recipe_match_parser.add_argument("--mode", choices=["cloud", "local", "hybrid"])
+
     recipe_eval_parser = commands.add_parser(
         "recipe-eval", help="play each recipe on a scratch copy of the app, as the user would"
     )
@@ -352,6 +380,8 @@ def main() -> int:
             return _recipes(args, args.data_dir)
         if args.command == "recipe-eval":
             return _recipe_eval(args, args.data_dir)
+        if args.command == "recipe-match":
+            return _recipe_match(args, args.data_dir)
         if args.command == "guide-eval":
             return _guide_eval(args, args.data_dir)
         if args.command == "match-eval":
@@ -565,8 +595,11 @@ def _retriever(app: str, data_dir: Path, agent_weight: float | None):
     return Retriever(_chunk_index(data_dir, app), BgeReranker(data_dir / "models"), weights)
 
 
-def _engine(args: argparse.Namespace, data_dir: Path, retriever, guide: bool = False):
-    """The answer engine, or with `guide` the guide engine; plus the model chain's names."""
+def _engine(
+    args: argparse.Namespace, data_dir: Path, retriever, guide: bool = False, recipes: bool = False
+):
+    """The answer engine, or with `guide` the guide engine; plus the model chain's names.
+    With `recipes`, the guide engine tries the app's working recipes before the model."""
     from doclens.core.answer.engine import MIN_SCORE, AnswerEngine
     from doclens.core.guide.plan import GuideEngine
     from doclens.core.llm.ledger import UsageLedger
@@ -603,6 +636,9 @@ def _engine(args: argparse.Namespace, data_dir: Path, retriever, guide: bool = F
             hints=hints,
             catalog=catalog,
             private=private,
+            recipes=_working_recipes(args.app, data_dir, entries[0].version, retriever)
+            if recipes
+            else None,
             **options,
         )
     else:
@@ -694,7 +730,7 @@ def _guide(args: argparse.Namespace, data_dir: Path) -> int:
 
     try:
         retriever = _retriever(args.app, data_dir, args.agent_weight)
-        engine, _ = _engine(args, data_dir, retriever, guide=True)
+        engine, _ = _engine(args, data_dir, retriever, guide=True, recipes=not args.no_recipes)
         guide = engine.guide(args.app, args.question)
     except (ConfigError, MissingRegistry, AllModelsFailed) as error:
         print(f"error: {error}", file=sys.stderr)
@@ -704,6 +740,8 @@ def _guide(args: argparse.Namespace, data_dir: Path) -> int:
         return 1
     if guide.rewrite:
         print(f"(searched also as: {guide.rewrite.goal})")
+    if guide.recipe:
+        print(f"(recipe {guide.recipe}: {guide.reason})")
     print(guide.text or "(no answer)")
     if guide.steps:
         print()
@@ -1518,6 +1556,116 @@ def _recipe_eval(args: argparse.Namespace, data_dir: Path) -> int:
     return 0 if works == len(recipes) else 1
 
 
+def _working_recipes(app: str, data_dir: Path, version: str, retriever):
+    """A finder over the app's working recipes, or None (and why, on stderr)."""
+    from pydantic import ValidationError
+
+    from doclens.core.recipes.model import load, recipe_file
+
+    path = recipe_file(data_dir, app)
+    if not path.is_file():
+        return None
+    try:
+        book = load(path)
+    except (ValidationError, ValueError) as error:
+        print(f"recipes not used: {path} is not valid: {error}", file=sys.stderr)
+        return None
+    finder = _recipe_finder(app, data_dir, book, version, retriever)
+    print(
+        f"recipes    {len(finder.recipes)} of {len(book.recipes)} worked when played",
+        file=sys.stderr,
+    )
+    return finder
+
+
+def _recipe_finder(app: str, data_dir: Path, book, version: str, retriever, **tuning):
+    """A finder over the recipes that worked on this version, reading with the retriever's
+    own reranker and embedder."""
+    from doclens.core.recipes.checked import checked_file, read_checked, working
+    from doclens.core.recipes.find import RecipeFinder
+
+    recipes = working(book.recipes, read_checked(checked_file(data_dir, app)), version)
+    embed = lambda texts: [e.dense for e in retriever.embedder.embed_documents(texts)]  # noqa: E731
+    return RecipeFinder(recipes, retriever.reranker, embed, **tuning)
+
+
+def _recipe_match(args: argparse.Namespace, data_dir: Path) -> int:
+    """Which recipe each eval question finds, if any; scored once, graded at many bars."""
+    import json
+    import time
+    from datetime import datetime
+
+    from doclens.core.evals import recipe_match, wording
+    from doclens.core.evals.match import load_tasks
+    from doclens.core.recipes.find import BAR, MARGIN
+
+    found = _recipe_book(args, data_dir)
+    if found is None:
+        return 1
+    _, book, entries, *_ = found
+    version = entries[0].version
+    tasks = load_tasks(args.tasks or EVALS_DIR / args.app / "match.toml")
+    cases = wording.cases_from_file(args.wording or EVALS_DIR / args.app / "wording.toml", tasks)
+    retriever = _retriever(args.app, data_dir, None)
+    finder = _recipe_finder(args.app, data_dir, book, version, retriever)
+    if not finder.recipes:
+        print(
+            f"error: no recipe has worked on {version}; run: doclens recipe-eval", file=sys.stderr
+        )
+        return 1
+    ids = {r.id for r in finder.recipes}
+    bar = BAR if args.bar is None else args.bar
+    margin = MARGIN if args.margin is None else args.margin
+    rewriter = (
+        _rewriter(args, data_dir, APP_TITLES.get(args.app, args.app)) if args.rewrite else None
+    )
+    kept = data_dir / "evals" / f"{args.app}-recipe-match-rewrites.json"
+    rewrites = json.loads(kept.read_text(encoding="utf-8")) if kept.is_file() else {}
+    finder.find(cases[0].question)  # the recipes' vectors are made once, outside the timing
+    outcomes = []
+    for n, case in enumerate(cases, 1):
+        began = time.perf_counter()
+        result = finder.find(case.question)
+        seconds = time.perf_counter() - began
+        rewritten = None
+        if rewriter is not None and not recipe_match._clear(result, bar, margin):
+            if case.question not in rewrites:
+                made = rewriter.rewrite(case.question)
+                if made is None and rewriter.failed and "every model" in rewriter.failed:
+                    print(
+                        f"error: stopped at {n} of {len(cases)}: {rewriter.failed}", file=sys.stderr
+                    )
+                    return 1  # the rewrites made so far are kept
+                rewrites[case.question] = list(made.texts) if made else []
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                kept.write_text(
+                    json.dumps(rewrites, indent=1, ensure_ascii=False), encoding="utf-8"
+                )
+            rewritten = finder.find(case.question, rewrites[case.question])
+        want = case.task if case.task in ids else None
+        outcome = recipe_match.Outcome(case, want, result, seconds, rewritten)
+        outcomes.append(outcome)
+        print(
+            f"[{n}/{len(cases)}] {case.task} ({case.kind}): {outcome.grade(bar, margin)}",
+            flush=True,
+        )
+    meta = {
+        "app": f"{args.app} {version}",
+        "date": datetime.now().isoformat(timespec="minutes"),
+        "recipes": f"{len(finder.recipes)} that worked when played",
+        "finder": f"{finder.shortlist} nearest by meaning (bge-m3), read by the reranker",
+        "rewrite": "on, when the question alone fits no recipe" if rewriter else "off",
+    }
+    report = args.report_dir / f"{args.app}-{datetime.now():%Y%m%d-%H%M}-recipe-match.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    text = recipe_match.render(outcomes, bar, margin, meta)
+    report.write_text(text, encoding="utf-8", newline="\n")
+    for kind, some in recipe_match.by_kind(outcomes).items():
+        print(f"{kind:12} {len(some):3}  {recipe_match.tally(some, bar, margin)}")
+    print(f"report: {report}")
+    return 0
+
+
 def _recipe_report(args: argparse.Namespace, checked: Any, recipes: list) -> Path:
     """A Markdown table of each recipe played, step by step: control ids, no doc text."""
     from datetime import datetime
@@ -1673,7 +1821,7 @@ def _serve(args: argparse.Namespace, data_dir: Path) -> int:
     try:
         retriever = _retriever(args.app, data_dir, args.agent_weight)
         # One engine, so both routes share one router and its per-minute pacing.
-        guides, chain = _engine(args, data_dir, retriever, guide=True)
+        guides, chain = _engine(args, data_dir, retriever, guide=True, recipes=not args.no_recipes)
     except (ConfigError, MissingRegistry) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
