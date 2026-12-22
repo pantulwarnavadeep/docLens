@@ -291,7 +291,7 @@ export default function App() {
           {steps.length > 0 && (
             <ol className="steps">
               {steps.map((step, i) => (
-                <li key={i} className={i === current ? 'current' : ''}>
+                <li key={i} className={i === current ? 'current' : current !== null && i < current ? 'done' : ''}>
                   <span className="num">{i + 1}</span>
                   <div className="what">
                     <button className="step" onClick={() => show(i)} title="Point at it on the page">

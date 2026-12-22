@@ -65,7 +65,8 @@ function render(view: CardView | null): void {
   if (steps && view.total! > 1 && view.total! <= 12) {
     for (let i = 0; i < view.total!; i++) {
       const bit = document.createElement('i');
-      if (i <= view.index!) bit.className = 'done';
+      if (i !== view.index) bit.className = i < view.index! ? 'done' : '';
+      else bit.className = 'now';
       progress.append(bit);
     }
   }

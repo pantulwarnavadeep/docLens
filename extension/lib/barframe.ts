@@ -17,9 +17,9 @@ const STYLE = `
 iframe { position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
   width: min(680px, calc(100vw - 32px)); height: 60px; border: 0; z-index: 2147483647;
   border-radius: 30px; color-scheme: normal; display: none;
-  background: rgba(24, 24, 31, .62); backdrop-filter: blur(14px) saturate(1.6);
+  background: rgba(23, 34, 47, .66); backdrop-filter: blur(14px) saturate(1.6);
   -webkit-backdrop-filter: blur(14px) saturate(1.6);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .1); }
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(197, 208, 219, .14); }
 iframe.tall { border-radius: 22px; }
 iframe.open { display: block; }
 /* While the bar is moved: over the whole window, so the pointer stays ours when it leaves

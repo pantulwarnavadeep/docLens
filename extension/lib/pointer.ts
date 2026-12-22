@@ -15,28 +15,28 @@ import { originOf } from './uimap/tree';
 const STYLE = `
 :host { all: initial; }
 .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647; }
-.ring { position: fixed; border: 2px solid #ffd84a; border-radius: 8px; display: none;
-  box-shadow: 0 0 0 4px rgba(255, 216, 74, .2), 0 0 22px rgba(255, 216, 74, .3);
+.ring { position: fixed; border: 2px solid #ffd84d; border-radius: 8px; display: none;
+  box-shadow: 0 0 0 4px rgba(255, 216, 77, .2), 0 0 22px rgba(255, 216, 77, .3);
   transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease; }
-.ring.danger { border-color: #ff6166;
-  box-shadow: 0 0 0 4px rgba(255, 97, 102, .22), 0 0 22px rgba(255, 97, 102, .3); }
+.ring.danger { border-color: #ff7a7a;
+  box-shadow: 0 0 0 4px rgba(255, 122, 122, .22), 0 0 22px rgba(255, 122, 122, .3); }
 /* One pulse when the ring lands on a new control, to catch the eye; never again after. */
 .ring.arrive::after { content: ''; position: absolute; inset: -2px; border-radius: inherit;
-  border: 2px solid currentColor; color: #ffd84a; animation: arrive .7s ease-out 1 forwards; }
-.ring.danger.arrive::after { color: #ff6166; }
+  border: 2px solid currentColor; color: #ffd84d; animation: arrive .7s ease-out 1 forwards; }
+.ring.danger.arrive::after { color: #ff7a7a; }
 @keyframes arrive { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.35); } }
 .cursor { position: fixed; width: 22px; height: 22px; transition: left .45s ease, top .45s ease;
   display: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .55)); }
 /* The card jumps, never slides: on its way it would sit over what the user clicks next. */
 .card { position: fixed; width: 340px; height: 120px; border: 0; display: none;
   pointer-events: auto; border-radius: 14px; color-scheme: normal;
-  background: rgba(24, 24, 31, .62); backdrop-filter: blur(14px) saturate(1.6);
+  background: rgba(34, 49, 66, .7); backdrop-filter: blur(14px) saturate(1.6);
   -webkit-backdrop-filter: blur(14px) saturate(1.6);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .09); }
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(197, 208, 219, .14); }
 .card.top { left: 50% !important; top: 16px !important; transform: translateX(-50%); }
 /* The card's point, towards the control. */
 .notch { position: fixed; width: 18px; height: 9px; display: none;
-  background: rgba(24, 24, 31, .62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  background: rgba(34, 49, 66, .7); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .notch.up { clip-path: polygon(0 0, 100% 0, 50% 100%); }
 @media (prefers-reduced-motion: reduce) {
@@ -47,7 +47,7 @@ const STYLE = `
 
 const ARROW =
   '<svg viewBox="0 0 22 22" width="22" height="22"><path d="M3 2 L3 18 L7.5 13.5 L10.5 20 ' +
-  'L13 19 L10 12.5 L16.5 12.5 Z" fill="#ffd84a" stroke="#1a1600" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  'L13 19 L10 12.5 L16.5 12.5 Z" fill="#ffd84d" stroke="#1d1700" stroke-width="1.4" stroke-linejoin="round"/></svg>';
 
 /** The arrow's tip inside its 22x22 box (the path starts at 3,2). */
 const TIP = { x: 3, y: 2 };

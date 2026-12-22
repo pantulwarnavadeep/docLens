@@ -1,10 +1,6 @@
 /* The frame's element in the page draws the frosted glass; this page stays transparent. */
 :root {
   color-scheme: normal;
-  --ink: #f3f3f6;
-  --dim: #9a9aa6;
-  --marker: #ffd84a;
-  --marker-ink: #1a1600;
 }
 html,
 body {
@@ -12,7 +8,7 @@ body {
   background: transparent;
   overflow: hidden;
   color: var(--ink);
-  font: 14px/1.45 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font: 14px/1.45 var(--font);
 }
 .bar {
   position: relative;
@@ -48,7 +44,7 @@ input:disabled {
   font-size: 11px;
   color: var(--dim);
   padding: 1px 6px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--line);
   border-bottom-width: 2px;
   border-radius: 5px;
 }
@@ -69,7 +65,7 @@ button {
 }
 button:hover {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.09);
+  background: rgba(197, 208, 219, 0.1);
 }
 /* The bar moves: by its grip, its logo or any empty part of it. */
 .grip {
@@ -136,7 +132,7 @@ button:focus-visible {
 .said {
   flex: 1;
   white-space: pre-wrap;
-  color: #d4d4dc;
+  color: var(--body);
   display: -webkit-box;
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
@@ -146,7 +142,7 @@ button:focus-visible {
   color: var(--dim);
 }
 .error .said {
-  color: #ff9a9d;
+  color: var(--danger);
 }
 mark {
   color: var(--marker-ink);
@@ -169,7 +165,7 @@ mark {
   font-weight: 600;
   white-space: nowrap;
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(197, 208, 219, 0.1);
 }
 .details[hidden] {
   display: none;

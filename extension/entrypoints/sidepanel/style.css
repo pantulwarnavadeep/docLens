@@ -1,19 +1,12 @@
-/* The side panel in the same family as the ask bar and the step card: a dark surface that
-   sits beside FableCut, and highlighter yellow for what DocLens points at. */
+/* The side panel in the same family as the ask bar and the step card (assets/theme.css):
+   night blue beside FableCut, highlighter yellow for what DocLens points at, green for
+   steps that are finished. */
 :root {
   color-scheme: dark;
-  --bg: #131318;
-  --surface: #1c1c23;
-  --surface-2: #25252e;
-  --line: rgba(255, 255, 255, 0.09);
-  --ink: #f3f3f6;
-  --body: #d4d4dc;
-  --dim: #9a9aa6;
-  --marker: #ffd84a;
-  --marker-ink: #1a1600;
-  --danger: #ff6166;
-  --warn: #ffc773;
-  font: 14px/1.5 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --bg: var(--night);
+  --surface: var(--card);
+  --surface-2: var(--card-raised);
+  font: 14px/1.5 var(--font);
   color: var(--body);
   background: var(--bg);
 }
@@ -65,7 +58,7 @@ button {
   background: var(--surface-2);
 }
 button:hover:not(:disabled) {
-  background: #30303a;
+  background: var(--card-hover);
 }
 button:disabled {
   opacity: 0.4;
@@ -84,7 +77,13 @@ button.primary {
   font-weight: 600;
 }
 button.primary:hover:not(:disabled) {
-  background: #ffe27a;
+  background: var(--marker-hover);
+}
+/* Faded yellow over the night blue turns olive, so a disabled main button is plain. */
+button.primary:disabled {
+  opacity: 1;
+  background: var(--card-raised);
+  color: var(--dim);
 }
 button.quiet {
   background: none;
@@ -119,7 +118,7 @@ form.ask {
   overflow: hidden;
 }
 form.ask:focus-within {
-  border-color: rgba(255, 216, 74, 0.45);
+  border-color: rgba(255, 216, 77, 0.45);
 }
 form.ask textarea {
   display: block;
@@ -196,16 +195,17 @@ input::placeholder {
   text-align: left;
 }
 .examples button:hover {
-  border-color: rgba(255, 216, 74, 0.5);
+  border-color: rgba(255, 216, 77, 0.5);
   color: var(--ink);
   background: none;
 }
 
 /* The answer */
 h2.question {
-  font-size: 17px;
-  line-height: 1.35;
+  font-size: 18px;
+  line-height: 1.3;
   font-weight: 600;
+  font-stretch: 90%;
   color: var(--ink);
   margin: 22px 0 8px;
 }
@@ -284,6 +284,13 @@ mark {
   border-color: var(--marker);
   color: var(--marker-ink);
 }
+.done .num {
+  color: var(--done);
+  border-color: rgba(111, 211, 160, 0.55);
+}
+.done button.step {
+  color: var(--dim);
+}
 .what {
   min-width: 0;
 }
@@ -311,10 +318,10 @@ button.step:hover:not(:disabled) {
   margin-top: 3px;
 }
 .danger {
-  color: #ff9a9d;
+  color: var(--danger);
 }
 .what .hint {
-  color: var(--warn);
+  color: var(--body);
 }
 .nav {
   display: flex;
@@ -351,7 +358,7 @@ h3 {
 a {
   color: var(--ink);
   text-decoration: underline;
-  text-decoration-color: rgba(255, 216, 74, 0.5);
+  text-decoration-color: rgba(255, 216, 77, 0.5);
   text-underline-offset: 3px;
 }
 a:hover {
@@ -360,10 +367,11 @@ a:hover {
 
 /* Messages */
 .error {
-  color: #ff9a9d;
+  color: var(--danger);
 }
 .warn {
-  color: var(--warn);
+  color: var(--ink);
+  font-weight: 500;
 }
 .muted,
 .note {

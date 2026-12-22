@@ -1,0 +1,31 @@
+/* DocLens's one palette and typeface, for the ask bar, the step card and the side panel.
+   From CLAUDE.md: night #17222F, card #223142, one accent #FFD84D, done #6FD3A0, and
+   Instrument Sans, bundled (public/fonts, SIL Open Font License) so no page asks a font
+   server for it. The text greys are the night's blue, lightened, not neutral grey. */
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/InstrumentSans-Variable.ttf') format('truetype');
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  font-style: normal;
+  font-display: block;
+}
+:root {
+  --night: #17222f;
+  --card: #223142;
+  --card-raised: #2c3e53;
+  --card-hover: #36495f;
+  /* Highlighter yellow: DocLens points here. The only accent. */
+  --marker: #ffd84d;
+  --marker-hover: #ffe27f;
+  --marker-ink: #1d1700;
+  /* Only for steps that are finished. */
+  --done: #6fd3a0;
+  /* Not an accent: a control that changes or removes work, and errors. */
+  --danger: #ff7a7a;
+  --ink: #eef2f6;
+  --body: #c5d0db;
+  --dim: #8798ab;
+  --line: rgba(197, 208, 219, 0.13);
+  --font: 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
+}

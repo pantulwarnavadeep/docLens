@@ -8,7 +8,7 @@ const svg = (body: string) =>
   `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
 /** The highlighter colour: DocLens pointing at something. Kept in step with the styles. */
-export const MARKER = '#ffd84a';
+export const MARKER = '#ffd84d';
 
 /** DocLens's mark: a lens with a highlighter stroke in it. */
 export const LOGO =
