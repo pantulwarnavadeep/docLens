@@ -10,6 +10,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 
 from doclens.core.guide.candidates import fill, phrase, words
+from doclens.core.guide.said import SENTENCES
 from doclens.core.schemas import ElementType, UIEntry
 from doclens.core.uigraph.model import Control, UiGraph
 from doclens.core.uigraph.policy import DANGER
@@ -55,8 +56,11 @@ class Catalog:
         graph: UiGraph | None = None,
         embed: Embed | None = None,
         describe: Describe | None = None,
+        said: Mapping[str, Sequence[str]] | None = None,
     ) -> None:
+        """`said`: what the docs say about each name they put in bold (see `said.py`)."""
         self.graph = graph
+        self._said = said or {}
         self._describe = describe or (lambda control: None)
         self.keys: dict[str, tuple[str, ...]] = {}
         """Entry id -> the keys it has in the graph and on the live page."""
@@ -81,9 +85,13 @@ class Catalog:
         return self._start
 
     def about(self, entry: UIEntry) -> str:
-        """What is compared with the question's meaning."""
+        """What is compared with the question's meaning: the control's name, description,
+        path and area, and what the docs say about it."""
+        label = fill(entry.label, self._defaults)
         path = " > ".join(entry.menu_path or [])
-        parts = [fill(entry.label, self._defaults), entry.description or "", path, entry.area]
+        name = phrase(label)
+        said = self._said.get(name, ())[:SENTENCES] if len(name) >= 3 else ()
+        parts = [label, entry.description or "", path, entry.area, *said]
         return " | ".join(p for p in parts if p)
 
     def nearness(self, question: str) -> dict[str, float]:

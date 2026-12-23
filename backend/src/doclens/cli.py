@@ -721,7 +721,16 @@ def _catalog(app: str, data_dir: Path, entries, defaults, retriever=None):
     )
     source = LOCAL_APPS[app].registry if app in LOCAL_APPS else None
     describe = source.describe if source else None
-    return Catalog(entries, defaults, read(path), embed, describe)
+    return Catalog(entries, defaults, read(path), embed, describe, _said(app, data_dir))
+
+
+def _said(app: str, data_dir: Path) -> dict[str, list[str]]:
+    """What the app's docs say about each name they put in bold, user docs first."""
+    from doclens.core.guide.said import bold_mentions
+
+    pages = PageStore(data_dir / "doclens.sqlite").pages(app)
+    pages = sorted(pages, key=lambda p: str(p.audience) != "user")
+    return bold_mentions(p.markdown for p in pages)
 
 
 def _guide(args: argparse.Namespace, data_dir: Path) -> int:

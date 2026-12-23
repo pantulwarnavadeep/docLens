@@ -231,6 +231,18 @@ asks the model as before. The finder can also read the rewrite's texts (`also`),
 guide does not use that (decision 176). `core/evals/recipe_match.py` keeps
 every score, so the bar and margin can be tried after one pass.
 
+### The control index (R4)
+
+The 40 controls offered to the model are ranked by shared words and by meaning, merged by
+reciprocal rank (`candidates.py`). For meaning, `Catalog.about` gives each control its name,
+description, menu path and area, and now also up to 3 sentences the docs write about it
+(`core/guide/said.py`): those that put the control's name in bold, user docs first. A word
+such as "speed" alone does not count, since most such sentences are about something else.
+These say what a control is for ("Find silences ... marks every pause on the timeline"),
+which its name and place do not. bge-m3 embeds the 639 controls once (about 5 s) and each
+question in about 0.07 s. A reranker pass over the best 60 was measured and left out
+(decision 179).
+
 Trade-offs are recorded in [DECISIONS.md](../DECISIONS.md).
 
 ## Code layout
