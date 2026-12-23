@@ -154,7 +154,7 @@ export default defineContentScript({
         return;
       }
       if (message.kind === 'doclens:frame-size') {
-        if (message.which === 'bar') bar.fit(message.height);
+        if (message.which === 'bar') bar.fit(message.height, message.logo);
         else guide.fit(message.height);
         sendResponse({ ok: true });
         return;
@@ -205,12 +205,15 @@ export default defineContentScript({
         }
         at.tagger.hide(); // one cursor at a time
         const asked = ++shown;
+        // Asked from the bar: the cursor sets off from its logo. Read now, before the bar
+        // closes.
+        const from = message.kind === 'doclens:start' ? bar.logo() : null;
         targeterFor(at.app, at.live, at.tagger, steps)
           .then((targeter) => {
             if (asked !== shown) return { status: 'text_only', reason: 'something else was asked' };
             guide.targeter = targeter;
             return message.kind === 'doclens:start'
-              ? guide.start(steps)
+              ? guide.start(steps, from)
               : guide.show(message.step, [], message.place ?? null);
           })
           .then(sendResponse, (error: unknown) => {

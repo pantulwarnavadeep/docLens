@@ -70,8 +70,13 @@ export class StepGuide {
     return this.present(step, lead, destination(step, this.targeter));
   }
 
-  /** Start at the first step with something to point at, or else at the first step. */
-  start(steps: Step[]): StartReply {
+  /** Start at the first step with something to point at, or else at the first step.
+   * `from`: where on the page the cursor sets off, as the bar's logo (null: where it is). */
+  start(steps: Step[], from: { x: number; y: number } | null = null): StartReply {
+    if (from) {
+      if (!this.pointer?.attached) this.pointer = new Pointer();
+      this.pointer.launchFrom(from);
+    }
     const total = steps.length;
     for (const [index, step] of steps.entries()) {
       const to = destination(step, this.targeter);

@@ -202,7 +202,9 @@ export type ToPage =
   /** From the card frame: what to show now. */
   | { kind: 'doclens:card-get' }
   /** From the bar or card frame: how tall its content is. */
-  | { kind: 'doclens:frame-size'; which: 'bar' | 'card'; height: number }
+  /** `logo`: from the bar, the middle of its logo inside the frame, where a guide's cursor
+   * sets off from. */
+  | { kind: 'doclens:frame-size'; which: 'bar' | 'card'; height: number; logo?: { x: number; y: number } }
   /** From the bar frame: moving it. `grab`: the user took hold of it at (dx, dy) in the
    * bar, and the page follows the pointer until it is let go; `drop`: let go in the bar;
    * `by`: moved by (dx, dy) (the arrow keys); `reset`: back at the top in the middle. */

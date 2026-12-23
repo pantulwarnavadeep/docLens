@@ -81,8 +81,11 @@ async function main(): Promise<void> {
     enter.hidden = !input.value.trim();
   });
 
+  const logo = $<HTMLElement>('.logo');
   new ResizeObserver(() => {
-    void toPage(tab, { kind: 'doclens:frame-size', which: 'bar', height: document.body.scrollHeight });
+    const box = logo.getBoundingClientRect();
+    const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    void toPage(tab, { kind: 'doclens:frame-size', which: 'bar', height: document.body.scrollHeight, logo: middle });
   }).observe(document.body);
   window.addEventListener('focus', () => input.focus());
   input.focus();

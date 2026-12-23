@@ -7,8 +7,13 @@
 // follows the target every frame, so scrolling, resizing and layout changes keep it on the
 // control.
 
+import { LOGO } from './icons';
 import type { CardEvent, CardView, Drawn } from './messages';
 import { originOf } from './uimap/tree';
+
+/** From the bar's logo: how long the cursor rests there, then how long it glides (ms). */
+const REST = 300;
+const FLIGHT = 1100;
 
 // Highlighter yellow means "DocLens is pointing here". It is the complement of FableCut's
 // violet, so the ring is never taken for the app's own selected or focused state.
@@ -27,6 +32,22 @@ const STYLE = `
 @keyframes arrive { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.35); } }
 .cursor { position: fixed; width: 22px; height: 22px; transition: left .45s ease, top .45s ease;
   display: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .55)); }
+.cursor svg { position: absolute; inset: 0; }
+.cursor .mark { opacity: 0; color: #eef2f6; }
+.cursor .arrow { transform-origin: 3px 2px; }
+/* Asked from the bar: the cursor is first the bar's own logo, over it. It rests there a
+   moment, then glides to the control, turning into the arrow as it leaves. The ring and the
+   card wait until it lands. */
+.cursor.placed { transition: none; }
+.cursor.flight { transition: left ${FLIGHT}ms cubic-bezier(.45, 0, .2, 1) ${REST}ms,
+  top ${FLIGHT}ms cubic-bezier(.45, 0, .2, 1) ${REST}ms; }
+.cursor.flight .mark { animation: leave ${REST + FLIGHT}ms ease forwards; }
+.cursor.flight .arrow { animation: become ${REST + FLIGHT}ms ease forwards; }
+@keyframes leave { 0%, 22% { opacity: 1; transform: none; }
+  48%, 100% { opacity: 0; transform: scale(.5) rotate(-25deg); } }
+@keyframes become { 0%, 26% { opacity: 0; transform: scale(.4); }
+  52%, 100% { opacity: 1; transform: none; } }
+.layer.flight .ring, .layer.flight .card, .layer.flight .notch { opacity: 0; pointer-events: none; }
 /* The card jumps, never slides: on its way it would sit over what the user clicks next. */
 .card { position: fixed; width: 340px; height: 120px; border: 0; display: none;
   pointer-events: auto; border-radius: 14px; color-scheme: normal;
@@ -46,7 +67,7 @@ const STYLE = `
 `;
 
 const ARROW =
-  '<svg viewBox="0 0 22 22" width="22" height="22"><path d="M3 2 L3 18 L7.5 13.5 L10.5 20 ' +
+  '<svg class="arrow" viewBox="0 0 22 22" width="22" height="22"><path d="M3 2 L3 18 L7.5 13.5 L10.5 20 ' +
   'L13 19 L10 12.5 L16.5 12.5 Z" fill="#ffd84d" stroke="#1d1700" stroke-width="1.4" stroke-linejoin="round"/></svg>';
 
 /** The arrow's tip inside its 22x22 box (the path starts at 3,2). */
@@ -63,8 +84,12 @@ export class Pointer {
   private card: HTMLIFrameElement;
   private notch: HTMLDivElement;
   private target: Element | null = null;
+  private layer: HTMLDivElement;
   private frame = 0;
   private height = 120;
+  /** Where the next pointAt sets off from, as the bar's logo; null: from where it is. */
+  private launch: { x: number; y: number } | null = null;
+  private landing: ReturnType<typeof setTimeout> | undefined;
   /** What the card shows now; the card frame asks for it when it has loaded. */
   view: CardView | null = null;
 
@@ -73,13 +98,14 @@ export class Pointer {
     const root = this.host.attachShadow({ mode: 'closed' });
     const style = doc.createElement('style');
     style.textContent = STYLE;
-    const layer = doc.createElement('div');
+    const layer = (this.layer = doc.createElement('div'));
     layer.className = 'layer';
     this.ring = doc.createElement('div');
     this.ring.className = 'ring';
     this.cursor = doc.createElement('div');
     this.cursor.className = 'cursor';
-    this.cursor.innerHTML = ARROW; // a constant, never model text
+    // Constants, never model text. The logo is a copy of the bar's, the size it is there.
+    this.cursor.innerHTML = LOGO.replace('<svg ', '<svg class="mark" ') + ARROW;
     this.card = doc.createElement('iframe');
     this.card.className = 'card';
     this.card.title = 'DocLens step';
@@ -96,19 +122,39 @@ export class Pointer {
     this.cursor.style.top = `${view.innerHeight / 2}px`;
   }
 
+  /** The next move sets off from here (the middle of the bar's logo), as the logo. */
+  launchFrom(at: { x: number; y: number }): void {
+    this.launch = at;
+  }
+
   /** Move the cursor to the element and keep it there, with the card under it. */
   pointAt(element: Element, view: CardView): Drawn {
     const moved = element !== this.target;
+    const from = this.launch;
+    this.launch = null;
+    this.land();
     this.stopFollowing();
     this.target = element;
-    if (moved) {
-      this.ring.classList.remove('arrive');
-      void this.ring.offsetWidth; // restart the pulse
-      this.ring.classList.add('arrive');
-    }
+    if (moved && !from) this.pulse();
     this.ring.classList.toggle('danger', view.danger);
     this.ring.style.display = 'block';
     this.cursor.style.display = 'block';
+    const still = (this.doc.defaultView ?? window).matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (from && !still) {
+      // Put down over the bar's logo at once, then let the glide below start from there.
+      this.cursor.classList.add('placed');
+      this.cursor.style.left = `${from.x - 11}px`;
+      this.cursor.style.top = `${from.y - 11}px`;
+      void this.cursor.getBoundingClientRect();
+      this.cursor.classList.replace('placed', 'flight');
+      this.layer.classList.add('flight');
+      this.landing = setTimeout(() => {
+        this.land();
+        this.pulse();
+      }, REST + FLIGHT);
+    } else if (from) {
+      this.pulse();
+    }
     void this.cursor.getBoundingClientRect(); // lay out the start position, so the move animates
     this.card.classList.remove('top');
     this.show(view);
@@ -134,6 +180,8 @@ export class Pointer {
 
   /** No control to point at: the card alone, at the top of the page. */
   showCard(view: CardView): void {
+    this.launch = null;
+    this.land();
     this.stopFollowing();
     this.ring.style.display = 'none';
     this.cursor.style.display = 'none';
@@ -156,6 +204,7 @@ export class Pointer {
   }
 
   clear(): void {
+    this.land();
     this.stopFollowing();
     this.host.remove();
     this.view = null;
@@ -164,6 +213,21 @@ export class Pointer {
 
   get attached(): boolean {
     return this.host.isConnected;
+  }
+
+  /** One pulse of the ring, as the cursor arrives. */
+  private pulse(): void {
+    this.ring.classList.remove('arrive');
+    void this.ring.offsetWidth; // restart it
+    this.ring.classList.add('arrive');
+  }
+
+  /** The glide from the bar is over, or cut short: the ring and the card show. */
+  private land(): void {
+    clearTimeout(this.landing);
+    this.landing = undefined;
+    this.cursor.classList.remove('placed', 'flight');
+    this.layer.classList.remove('flight');
   }
 
   private show(view: CardView): void {

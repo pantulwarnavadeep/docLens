@@ -39,6 +39,8 @@ export class BarFrame {
   private moved = false;
   private grabbedAt = 0;
   private clickedAt = -Infinity;
+  /** Where the logo is inside the frame, as the bar measured it. */
+  private mark: Point | null = null;
 
   get open(): boolean {
     return this.frame?.classList.contains('open') ?? false;
@@ -61,8 +63,16 @@ export class BarFrame {
     else window.focus();
   }
 
-  fit(height: number): void {
+  /** The middle of the bar's logo on the page, while the bar is open and has said where. */
+  logo(): Point | null {
+    if (!this.open || !this.mark) return null;
+    const box = this.frame!.getBoundingClientRect();
+    return { x: box.left + this.mark.x, y: box.top + this.mark.y };
+  }
+
+  fit(height: number, logo?: Point): void {
     if (!this.frame) return;
+    if (logo) this.mark = logo;
     const h = Math.max(60, Math.min(240, Math.ceil(height)));
     this.frame.style.height = `${h}px`;
     this.frame.classList.toggle('tall', h > 64);
