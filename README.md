@@ -3,8 +3,10 @@
 DocLens learns a software product's official documentation, answers questions
 while you use that product, and points a guide cursor at the right control.
 
-**Status:** Phase 2 (retrieval). It can find the doc passages that answer a
-question, but does not write answers yet.
+**Status:** Guide mode works on FableCut: it answers from the docs with cited
+sources and points the cursor at each step. Checked recipes guide common tasks
+without a model (phases R1 to R3); the control index (R4) is next. Auto mode, which
+would click for you, is not built.
 
 ## Set up
 
@@ -18,6 +20,32 @@ uv run pytest
 ```
 
 To use another port, copy `.env.example` to `.env` and change it there.
+
+## Daily use
+
+Once the set-up below is done (the registry built, `doclens explore` run, the extension
+loaded and its token pasted in Settings; see [Guide mode](#guide-mode)), start four things,
+each in its own terminal, and leave them running:
+
+1. Docker Desktop, then Qdrant, from the repository root: `docker compose up -d --wait`.
+2. FableCut: `npx -y fablecut` (http://localhost:7777).
+3. The local API, in `backend/`: `uv run --extra ml doclens serve` (127.0.0.1:8765). The
+   first question after it starts takes about a minute while the local models load.
+4. FableCut in Chrome or Edge. Press **Alt+Shift+H**, type a question and press Enter.
+
+A question that fits a checked recipe is guided with no model call. Any other question is
+answered by the free models whose keys are in `.env`; their daily quotas reset at 00:00 UTC.
+
+After changing the extension's code, run `npm run build` in `extension/` and press the reload
+icon on DocLens in `chrome://extensions`. To stop, press Ctrl+C in the server and FableCut
+terminals, and run `docker compose down` to stop Qdrant.
+
+| What you see | Why |
+|---|---|
+| Connection refused, or a Qdrant error | Docker Desktop or Qdrant is not running (step 1) |
+| The panel cannot reach the server | `doclens serve` is not running, or the token in Settings is wrong; `uv run doclens serve --show-token` prints it |
+| Alt+Shift+H does nothing | Click the FableCut page first, or check the key in `chrome://extensions/shortcuts` |
+| "daily limit reached" | A free model's quota is used up until it resets |
 
 ## Learn an app's docs
 
